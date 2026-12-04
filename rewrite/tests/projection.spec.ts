@@ -41,7 +41,46 @@ test('model failure status survives reopen without exposing upstream secret erro
     expect((await session.snapshot()).status).toBe('failed'); expect(JSON.stringify(await session.snapshot())).not.toContain('fixture-secret');
     await session.close(); session = await openAgentSession('one', join(directory, 'one.sqlite'), endpoint);
     expect((await session.snapshot()).status).toBe('failed'); expect(model.requests).toHaveLength(1);
+    // Authentication and other provider errors keep the generic guidance.
+    expect((await session.snapshot()).failureCategory).toBeUndefined();
   } finally { await session.close(); await model.close(); await rm(directory, { recursive: true, force: true }); }
+});
+test('a 402 balance failure is categorized without exposing upstream text', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'balance-')); const model = await modelServer({ balance: true });
+  const endpoint = { baseUrl: model.baseUrl, apiKey: '', modelId: 'fixture' };
+  let session = await openAgentSession('one', join(directory, 'one.sqlite'), endpoint);
+  try {
+    await session.submit('balance', 'hello');
+    for (let i = 0; i < 200 && (await session.snapshot()).status !== 'failed'; i++) await new Promise(r => setTimeout(r, 25));
+    const state = await session.snapshot();
+    expect(state.status).toBe('failed'); expect(state.failureCategory).toBe('insufficient_balance');
+    expect(JSON.stringify(state)).not.toContain('fixture-secret');
+    await session.close(); session = await openAgentSession('one', join(directory, 'one.sqlite'), endpoint);
+    // The category is derived from the persisted failure detail, so it survives reopen.
+    expect((await session.snapshot()).failureCategory).toBe('insufficient_balance');
+  } finally { await session.close(); await model.close(); await rm(directory, { recursive: true, force: true }); }
+});
+test('failure details are categorized narrowly and only surfaced as a fixed category', async () => {
+  const { failureCategory } = await import('../src/lib/server/runtime/failure');
+  const { projectState } = await import('../src/lib/server/runtime/projection');
+  expect(failureCategory('402: {"type":"insufficient_balance_error","code":1008,"message":"insufficient balance"}')).toBe('insufficient_balance');
+  expect(failureCategory('402: {"code":1008}')).toBe('insufficient_balance');
+  expect(failureCategory('Error code: 402 - Payment required')).toBe('insufficient_balance');
+  expect(failureCategory('402: {"error":{"message":"payment required"}}')).toBe('insufficient_balance');
+  expect(failureCategory('MiniMax API error (402): {"code":1008}')).toBe('insufficient_balance');
+  // A status-like 402 must be in status position, never inside an opaque payload.
+  expect(failureCategory('500: {"request_id":"abc402def","message":"internal error"}')).toBeUndefined();
+  expect(failureCategory('abc402def')).toBeUndefined();
+  expect(failureCategory('500: 402x upstream gateway timeout')).toBeUndefined();
+  expect(failureCategory('400: {"error":{"message":"fixture-secret upstream failure"}}')).toBeUndefined();
+  expect(failureCategory('503: fixture provider unavailable')).toBeUndefined();
+  expect(failureCategory('401: {"error":{"message":"invalid api key"}}')).toBeUndefined();
+  for (const empty of [undefined, null, 0, '', {}, []]) expect(failureCategory(empty)).toBeUndefined();
+  const runFailure = { taskId: 9 as any, inputs: [8 as any], reason: 'model_error' as const, detail: '402: {"type":"insufficient_balance_error","code":1008,"message":"insufficient balance"}' };
+  expect(projectState({ id: 'one', revision: '1', entries: [], live: { runFailure } as any })).toEqual({ id: 'one', revision: '1', status: 'failed', entries: [], failureCategory: 'insufficient_balance' });
+  // Aborted runs are cancellations, not failures, even when a stale detail mentions billing.
+  expect(projectState({ id: 'one', revision: '2', entries: [], live: { runFailure: { ...runFailure, reason: 'aborted' } } as any }).failureCategory).toBeUndefined();
+  expect(projectState({ id: 'one', revision: '3', entries: [], latest: { status: 'unanswered', reason: 'model_error', detail: '400: {"error":{"message":"fixture-secret upstream failure"}}' } as any })).toEqual({ id: 'one', revision: '3', status: 'failed', entries: [] });
 });
 
 // Catches dropping tool progress, duplicating completed calls, and losing interrupted-action uncertainty.

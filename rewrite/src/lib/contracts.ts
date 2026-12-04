@@ -28,6 +28,8 @@ export type ConversationSnapshot = {
   selection?: ProviderSelection;
   mcpUncertainty?: string;
   status: RunStatus;
+  // Safe, bounded reason for a failed run so the UI can explain it without upstream text.
+  failureCategory?: "insufficient_balance";
   entries: PublicEntry[];
 };
 export type ProviderSelection = { providerId: string; modelId: string };
