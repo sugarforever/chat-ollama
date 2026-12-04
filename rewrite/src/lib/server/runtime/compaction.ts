@@ -4,6 +4,25 @@ import { ApiError } from "../errors";
 
 // Deliberately conservative and tokenizer-independent. Non-ASCII may consume
 // several tokens per character; never apply the English chars/4 shortcut to it.
+// Native catalogs may advertise an output cap of half the window or more,
+// which leaves no room for prompt overhead. Dispatch with a runtime-only cap so
+// catalog metadata and the compaction budget agree on the same model.
+export function runtimeModelLimits<T extends { contextWindow: number; maxTokens: number }>(
+  model: T,
+): T {
+  const { contextWindow, maxTokens } = model;
+  if (
+    !Number.isSafeInteger(contextWindow) ||
+    !Number.isSafeInteger(maxTokens) ||
+    contextWindow <= 0 ||
+    maxTokens <= 0 ||
+    maxTokens >= contextWindow ||
+    maxTokens < contextWindow / 2
+  )
+    return model;
+  return { ...model, maxTokens: Math.floor(contextWindow / 4) };
+}
+
 export function estimateFixedTokens(text: string): number {
   let ascii = 0;
   let other = 0;

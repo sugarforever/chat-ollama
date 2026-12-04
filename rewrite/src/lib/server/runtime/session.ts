@@ -33,7 +33,11 @@ import { ASSISTANT_INSTRUCTIONS } from "./prompt";
 import { ApiError } from "../errors";
 import { requireWorkingDirectory } from "./working-directory";
 import { effectiveModelMetadata } from "../model-limits";
-import { automaticCompactionPolicy, estimateFixedTokens } from "./compaction";
+import {
+  automaticCompactionPolicy,
+  estimateFixedTokens,
+  runtimeModelLimits,
+} from "./compaction";
 import type { ConversationSnapshot, ProviderSelection } from "../../contracts";
 // Fingerprints survive native withdrawal, when a queued input has no transcript entry.
 const InputReceipts = defineDoc({
@@ -165,8 +169,12 @@ export async function openAgentSession(
     authContext: runtimeAuthContext(() => endpoint),
   });
   function configure(value: ChatEndpointConfig) {
-    endpoint = value;
-    models.setProvider(runtimeProvider(value));
+    // Keep the advertised catalog limits public while the runtime model carries
+    // a limit the compaction policy and SDK dispatch can both honor.
+    endpoint = value.model
+      ? { ...value, model: runtimeModelLimits(value.model) }
+      : value;
+    models.setProvider(runtimeProvider(endpoint));
   }
   configure(endpoint);
   function compactionBudget() {

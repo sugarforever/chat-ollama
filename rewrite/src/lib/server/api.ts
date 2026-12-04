@@ -19,6 +19,10 @@ const publicErrors: Record<string, [number, string]> = {
   SKILL_BUSY: [429, "Too many pending skill imports. Try again after previews expire in 30 minutes."],
   SKILL_REPOSITORY: [502, "Cannot read this GitHub repository or folder. Check that it is public and the URL/ref exists. GitHub may be rate limiting requests; try again later."],
   KNOWLEDGE_NOT_FOUND: [404, "Knowledge source or collection not found"],
+  CONTEXT_BUDGET: [
+    400,
+    "The model context window cannot fit this prompt overhead and output limit; choose a model with a larger window",
+  ],
   REINDEX_REQUIRED: [
     409,
     "Embedding configuration changed; explicit reindex required",
