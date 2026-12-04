@@ -31,6 +31,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { projectState } from "./projection";
 import { ASSISTANT_INSTRUCTIONS } from "./prompt";
 import { ApiError } from "../errors";
+import { requireWorkingDirectory } from "./working-directory";
 import { effectiveModelMetadata } from "../model-limits";
 import { automaticCompactionPolicy, estimateFixedTokens } from "./compaction";
 import type { ConversationSnapshot, ProviderSelection } from "../../contracts";
@@ -74,6 +75,7 @@ export async function openAgentSession(
   loadEndpoint?: () => ChatEndpointConfig,
   toolOptions: {
     selection?: () => ProviderSelection;
+    workingDirectory?: string;
     mcpServerIds?: string[];
     mcpConfigs?: McpConfig[];
     tools?: RuntimeTool[];
@@ -81,12 +83,12 @@ export async function openAgentSession(
     loadSkillContext?: () => string;
   } = {},
 ): Promise<AgentSession> {
-  const workspace = join(
+  const workspace = toolOptions.workingDirectory ?? join(
     dirname(file),
     "workspaces",
     basename(file, ".sqlite"),
   );
-  await mkdir(workspace, { recursive: true });
+  if (!toolOptions.workingDirectory) await mkdir(workspace, { recursive: true });
   const barrier = openMcpBarrier(`${file}.mcp.sqlite`);
   const manifestFile = `${file}.mcp-tools.json`;
   function saveManifest() {
@@ -182,7 +184,10 @@ export async function openAgentSession(
       {
         models,
         registry,
-        env: () => new NodeExecutionEnv({ cwd: workspace }),
+        async env({ cwd = workspace }) {
+          if (toolOptions.workingDirectory) await requireWorkingDirectory(cwd);
+          return new NodeExecutionEnv({ cwd });
+        },
       },
       context,
     );
@@ -194,7 +199,10 @@ export async function openAgentSession(
   }
   try {
     const root = await harness.root(context, {
-      agent: { model: { provider: "chat", modelId: endpoint.modelId } },
+      agent: {
+        model: { provider: "chat", modelId: endpoint.modelId },
+        cwd: toolOptions.workingDirectory,
+      },
     });
     abortUncertainRun = () => root.abort(context);
     const committed = await root.watch(context);
@@ -326,6 +334,7 @@ export async function openAgentSession(
             return { id: String(previous.id) };
           }, context);
           if (previous) return previous;
+          if (toolOptions.workingDirectory) await requireWorkingDirectory(workspace);
           if (barrier.uncertainty())
             throw new ApiError(
               409,

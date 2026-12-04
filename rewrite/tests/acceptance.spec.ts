@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { fork, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, rm, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { embeddingServer } from "./fixtures/embedding-server";
@@ -228,6 +228,60 @@ test("new conversation opens directly with the latest default on desktop and mob
     expect(snapshot.selection.providerId).toBe(settings.defaultProviderId);
     expect((await request(page,'/api/conversations')).value).toHaveLength(before+1);
   }
+});
+
+test("folder conversations are grouped and the folder can be reused", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await openWorkspace(page);
+  await configure(page);
+  await create(page);
+  const path = join(dir, "Project A");
+  await mkdir(path);
+  const canonical = await realpath(path);
+  await page.getByRole("button", { name: "New conversation in a folder" }).click();
+  const dialog = page.getByRole("dialog", { name: "New conversation in a folder" });
+  await dialog.getByRole("button", { name: "Browse", exact: true }).click();
+  const picker = dialog.getByRole("region", { name: "Browse server folders" });
+  await expect(picker.getByRole("button", { name: "Select this folder" })).toBeEnabled();
+  await picker.getByRole("button", { name: "Close browser" }).click();
+  await dialog.getByLabel("Working directory").fill(join(dir, "missing"));
+  await dialog.getByRole("button", { name: "Create conversation" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Working directory").fill(dir);
+  await dialog.getByRole("button", { name: "Browse", exact: true }).click();
+  await picker.getByRole("button", { name: "Project A", exact: true }).click();
+  await picker.getByRole("button", { name: "Up one folder" }).click();
+  await picker.getByRole("button", { name: "Project A", exact: true }).click();
+  await picker.getByRole("button", { name: "Select this folder" }).click();
+  await expect(dialog.getByLabel("Working directory")).toHaveValue(canonical);
+  await dialog.getByRole("button", { name: "Create conversation" }).click();
+  await expect(dialog).toBeHidden();
+  const group = page.getByRole("group", { name: canonical, exact: true });
+  await expect(group.getByRole("link")).toHaveCount(1);
+  await group.getByRole("button", { name: "Project A", exact: true }).click();
+  await expect(group.getByRole("link")).toHaveCount(0);
+  await group.getByRole("button", { name: "New conversation in Project A" }).click();
+  await expect(group.getByRole("link")).toHaveCount(2);
+  await expect(group.locator('[aria-current="page"]')).toHaveCount(1);
+  await page.reload();
+  await expect(group.getByRole("link")).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Default workspace" }).getByRole("link").first()).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Open conversations" }).click();
+  const drawer = page.getByRole("dialog", { name: "Conversations", exact: true });
+  await drawer.getByRole("button", { name: "New conversation in a folder" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(dialog.getByLabel("Working directory")).toHaveValue("");
+  await dialog.getByLabel("Working directory").fill(dir);
+  await dialog.getByRole("button", { name: "Browse", exact: true }).click();
+  await picker.getByRole("button", { name: "Project A", exact: true }).click();
+  await picker.getByRole("button", { name: "Select this folder" }).click();
+  await dialog.getByRole("button", { name: "Create conversation" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("Message", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Open conversations" }).click();
+  await expect(drawer.getByRole("group", { name: canonical, exact: true }).getByRole("link")).toHaveCount(3);
 });
 
 test("new conversation waits for initial history restoration", async ({page}) => {
@@ -607,6 +661,7 @@ test("reloading an older selected conversation keeps that conversation", async (
   await create(page);
   const buttons = page
     .getByRole("navigation", { name: "Conversations" })
+    .getByRole("group", { name: "Default workspace" })
     .getByRole("link");
   await buttons.nth((await buttons.count()) - 2).click();
   await expect(
@@ -663,6 +718,7 @@ async function pair(page: Page) {
   const b = new URL(page.url()).searchParams.get("conversation")!;
   const buttons = page
     .getByRole("navigation", { name: "Conversations" })
+    .getByRole("group", { name: "Default workspace" })
     .getByRole("link");
   await buttons.nth((await buttons.count()) - 2).click();
   await expect(page).toHaveURL(new RegExp(a));
@@ -671,6 +727,7 @@ async function pair(page: Page) {
 async function switchLast(page: Page) {
   const buttons = page
     .getByRole("navigation", { name: "Conversations" })
+    .getByRole("group", { name: "Default workspace" })
     .getByRole("link");
   await buttons.last().click();
   await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
@@ -893,6 +950,7 @@ test("delayed source excerpt cannot open in a different conversation", async ({
   await create(page);
   const buttons = page
     .getByRole("navigation", { name: "Conversations" })
+    .getByRole("group", { name: "Default workspace" })
     .getByRole("link");
   await buttons.nth((await buttons.count()) - 2).click();
   await expect(

@@ -12,8 +12,8 @@
   import { pushState, replaceState } from "$app/navigation";
   import MarkdownIt from "markdown-it";
   import { api } from "$lib/client";
-  import type { ConversationSnapshot } from "$lib/contracts";
-  let conversations: any[] = [];
+  import type { ConversationSnapshot, ConversationSummary } from "$lib/contracts";
+  let conversations: ConversationSummary[] = [];
   let catalog: { id: string; models: { id: string; name: string }[] }[] = [];
   let providers: import("$lib/contracts").PublicProvider[] = [];
   let current = "";
@@ -145,15 +145,15 @@
       }
     }
   }
-  async function startCreation() {
-    if (creating || loading) return;
+  async function createConversation(workingDirectory?: string) {
+    if (creating || loading) return false;
     creating = true;
     const own = generation,
       id = current;
     error = "";
     try {
       const settings = await api("/api/settings");
-      if (!active(own, id)) return;
+      if (!active(own, id)) return false;
       providers = settings.providers;
       catalog = settings.catalog;
       const provider = settings.providers.find(
@@ -169,18 +169,29 @@
         modelId: provider.modelId,
         knowledgeBaseIds: [],
         mcpServerIds: [],
+        workingDirectory,
       });
-      if (!active(own, id)) return;
+      if (disposed) return false;
       await refresh();
       if (active(own, id)) {
         await open(c.id);
         await tick();
         document.getElementById("message")?.focus();
+        return true;
       }
+      return false;
     } catch (e) {
-      if (active(own, id)) error = (e as Error).message;
+      if (active(own, id)) throw e;
+      return false;
     } finally {
       creating = false;
+    }
+  }
+  async function startCreation(workingDirectory?: string) {
+    try {
+      await createConversation(workingDirectory);
+    } catch (e) {
+      error = (e as Error).message;
     }
   }
   async function selectModel(
@@ -336,6 +347,7 @@
       void open(id);
     }}
     onnew={startCreation}
+    oncreatefolder={createConversation}
     creating={creating || loading}
   />
   <main class="main">
@@ -361,7 +373,7 @@
         aria-label="New conversation"
         title="New conversation"
         disabled={creating || loading}
-        onclick={startCreation}><SquarePen size={18} /></Button
+        onclick={() => startCreation()}><SquarePen size={18} /></Button
       >
     </header>
     {#if current && connection !== "Connected"}<p
@@ -473,7 +485,7 @@
         <Button
           class="primary"
           disabled={creating || loading}
-          onclick={startCreation}
+          onclick={() => startCreation()}
           >Start a conversation<AppIcon name="arrow" size={16} /></Button
         ><a href="/settings" class="empty-settings"
           >Manage models and connections</a

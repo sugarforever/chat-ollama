@@ -1,9 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { execFileSync, fork } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { openCatalogue } from "../src/lib/server/db";
 import { modelServer } from "./fixtures/model-server";
 const cleanups: (() => Promise<unknown>)[] = [];
@@ -83,6 +83,59 @@ async function setup() {
   }
   return { directory, model, start };
 }
+test("the web folder picker lists only directories, including symlinks to folders", async () => {
+  const { directory, start } = await setup();
+  const app = await start();
+  const project = join(directory, "my project");
+  await mkdir(project);
+  await symlink(project, join(directory, "alias"), "dir");
+  await writeFile(join(directory, "notes.txt"), "secret");
+  const path = await realpath(directory);
+  const url = new URL("/api/working-directories", app.url);
+  const home = await fetch(url);
+  expect(home.status).toBe(200);
+  expect((await home.json()).path).toEqual(expect.any(String));
+  url.searchParams.set("path", directory);
+  const listing = await fetch(url);
+  expect(listing.status).toBe(200);
+  const result = await listing.json();
+  expect(result.path).toBe(path);
+  expect(result.parentPath).toBe(dirname(path));
+  expect(result.folders).toEqual(expect.arrayContaining([
+    { name: "my project", path: join(path, "my project") },
+    { name: "alias", path: join(path, "alias") },
+  ]));
+  expect(result.folders).not.toContainEqual(expect.objectContaining({ name: "notes.txt" }));
+  url.searchParams.set("path", join(directory, "notes.txt"));
+  expect((await fetch(url)).status).toBe(400);
+});
+
+test("HTTP creation validates and persists a chosen server working directory", async () => {
+  const { directory, start } = await setup();
+  const app = await start();
+  const config = { modelId: "fixture", knowledgeBaseIds: [], mcpServerIds: [] };
+  const existing = join(directory, "project");
+  const file = join(directory, "file.txt");
+  await mkdir(existing);
+  await writeFile(file, "");
+  for (const workingDirectory of [123, "", "relative", file, join(directory, "missing")]) {
+    const response = await app.request("", { ...config, workingDirectory });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("INVALID_WORKING_DIRECTORY");
+  }
+  expect(await (await app.request()).json()).toEqual([]);
+  const created = await app.request("", { ...config, workingDirectory: existing });
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  expect(await (await app.request()).json()).toMatchObject([
+    { id, config: { workingDirectory: await realpath(existing) } },
+  ]);
+  expect(await readdir(join(directory, "sessions"))).toEqual(
+    expect.arrayContaining(["catalogue.sqlite", `${id}.sqlite`]),
+  );
+  expect(await readdir(existing)).toEqual([]);
+});
+
 // Catches ignoring request content on retry, non-atomic busy admission, and metadata lost after admission.
 test("HTTP admission deduplicates, rejects conflicts, queues concurrent distinct requests, and survives SIGKILL", async () => {
   const { model, start } = await setup();
