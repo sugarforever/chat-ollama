@@ -384,7 +384,13 @@
       </p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if snapshot}
-      {#if snapshot.status === "failed"}
+      {#if snapshot.status === "failed" && snapshot.failureCategory === "insufficient_balance"}
+        <p class="error" role="status">
+          This run failed because the provider refused payment for the request
+          (HTTP 402). Check your provider account balance or billing, then send a
+          new message.
+        </p>
+      {:else if snapshot.status === "failed"}
         <p class="error" role="status">
           Run failed. Check your provider authentication and model settings,
           then send a new message.

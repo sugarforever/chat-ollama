@@ -28,6 +28,11 @@ test.beforeAll(async () => {
     const last =
       body.messages.findLast((m: any) => m.role === "user")?.content ?? "";
     modelRequests.push(String(last));
+    if (String(last).includes("balance model")) {
+      res.writeHead(402, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { type: "insufficient_balance_error", code: 1008, message: "fixture-secret insufficient balance" }, request_id: "fixture-secret-request" }));
+      return;
+    }
     if (String(last).includes("fail model")) {
       res.writeHead(503);
       res.end("fixture provider unavailable");
@@ -687,6 +692,32 @@ test("failed run shows an actionable status without exposing provider details", 
       { exact: true },
     ),
   ).toBeVisible({ timeout: 25000 });
+  await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
+});
+
+test("a 402 balance failure explains billing instead of authentication", async ({
+  page,
+}) => {
+  await openWorkspace(page);
+  await configure(page);
+  await create(page);
+  await page.getByLabel("Message", { exact: true }).fill("balance model");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const banner = page.getByText(
+    "This run failed because the provider refused payment for the request (HTTP 402). Check your provider account balance or billing, then send a new message.",
+    { exact: true },
+  );
+  await expect(banner).toBeVisible({ timeout: 25000 });
+  await expect(
+    page.getByText("Run failed. Check your provider authentication", {
+      exact: false,
+    }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/fixture-secret/)).toHaveCount(0);
+  await page.screenshot({
+    path: "test-results/insufficient-balance-desktop.png",
+    fullPage: true,
+  });
   await expect(page.getByLabel("Message", { exact: true })).toBeEnabled();
 });
 

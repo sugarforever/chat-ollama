@@ -1,4 +1,5 @@
 import type { ConversationSnapshot, PublicEntry } from '../../contracts';
+import { failureCategory } from './failure';
 import type { EntryRecord, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
 export type ProjectionInput = { id: string; revision: string; entries: readonly EntryRecord[]; live?: LiveState; latest?: SubmissionRecord; abortRequested?: boolean };
 export function projectState(raw: ProjectionInput): ConversationSnapshot {
@@ -74,5 +75,9 @@ export function projectState(raw: ProjectionInput): ConversationSnapshot {
   else if (raw.live?.runFailure && raw.live.runFailure.reason !== "aborted") status = ["orphaned", "interrupted"].includes(raw.live.runFailure.reason) ? "interrupted" : "failed";
   else if (raw.latest?.status === 'unanswered' && raw.latest.reason !== 'aborted') status = ['orphaned', 'interrupted'].includes(raw.latest.reason) ? 'interrupted' : 'failed';
   else if (uncertain) status = 'interrupted';
-  return { id: raw.id, revision: raw.revision, status, entries };
+  // Failure details stay server-side: only the derived category reaches the browser.
+  const detail = raw.live?.runFailure && raw.live.runFailure.reason !== 'aborted' ? raw.live.runFailure.detail
+    : raw.latest?.status === 'unanswered' && raw.latest.reason !== 'aborted' ? raw.latest.detail : undefined;
+  const category = status === 'failed' ? failureCategory(detail) : undefined;
+  return { id: raw.id, revision: raw.revision, status, entries, ...(category ? { failureCategory: category } : {}) };
 }

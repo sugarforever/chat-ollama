@@ -1,5 +1,5 @@
 import { createServer, type ServerResponse } from "node:http";
-export async function modelServer(options: { failure?: boolean; firstTool?: boolean } = {}) {
+export async function modelServer(options: { failure?: boolean; balance?: boolean; firstTool?: boolean } = {}) {
   const requests: { path: string; prompt: string; authorization?: string }[] =
     [];
   const pending = new Set<ServerResponse>();
@@ -24,6 +24,8 @@ export async function modelServer(options: { failure?: boolean; firstTool?: bool
       authorization: req.headers.authorization,
     });
     if (options.failure) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'fixture-secret upstream failure' } })); return; }
+    // Mirrors MiniMax: HTTP 402 with a billing error type and code, plus a request id we must not leak.
+    if (options.balance) { res.writeHead(402, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { type: 'insufficient_balance_error', code: 1008, message: 'fixture-secret insufficient balance' }, request_id: 'fixture-secret-request' })); return; }
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.flushHeaders();
     pending.add(res);
