@@ -51,6 +51,18 @@ export type ConversationConfig = {
   mcpServerIds: string[];
   // Missing on older conversations means all global skills are available.
   excludedSkillIds?: string[];
+  // A canonical path on the host running pi. Missing uses the managed workspace.
+  workingDirectory?: string;
+};
+export type ConversationSummary = {
+  id: string;
+  config: ConversationConfig;
+  createdAt: string;
+};
+export type WorkingDirectoryListing = {
+  path: string;
+  parentPath: string | null;
+  folders: { name: string; path: string }[];
 };
 export type StateEvent = { type: "snapshot"; snapshot: ConversationSnapshot };
 export type SearchHit = {

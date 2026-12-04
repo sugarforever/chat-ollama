@@ -91,6 +91,21 @@ async function start() {
     if (!url) throw new Error("Only HTTP and HTTPS links can be opened");
     await shell.openExternal(url);
   });
+  ipcMain.handle("choose-directory", async (event) => {
+    const owner = window;
+    if (
+      !owner ||
+      event.sender !== owner.webContents ||
+      event.senderFrame !== owner.webContents.mainFrame ||
+      new URL(event.senderFrame.url).origin !== backend.origin
+    )
+      throw new Error("Untrusted sender");
+    const result = await dialog.showOpenDialog(owner, {
+      title: "Choose a working directory",
+      properties: ["openDirectory"],
+    });
+    return result.canceled ? null : result.filePaths[0] ?? null;
+  });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),

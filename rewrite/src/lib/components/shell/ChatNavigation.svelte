@@ -1,22 +1,56 @@
 <script lang="ts">
   import { base } from "$app/paths";
   import { Dialog } from "bits-ui";
-  import { Menu, SquarePen, Settings, Target, X } from "@lucide/svelte";
+  import { tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import { ChevronDown, ChevronRight, Folder, FolderPlus, Menu, Plus, SquarePen, Settings, Target, X } from "@lucide/svelte";
   import Button from "$lib/components/ui/button/button.svelte";
+  import WorkingDirectoryDialog from "./WorkingDirectoryDialog.svelte";
+  import type { ConversationSummary } from "$lib/contracts";
+
   let {
     conversations,
     current,
     onselect,
     onnew,
+    oncreatefolder,
     creating = false,
   }: {
-    conversations: { id: string }[];
+    conversations: ConversationSummary[];
     current: string;
     onselect: (id: string) => void;
-    onnew: () => void;
+    onnew: (workingDirectory?: string) => void;
+    oncreatefolder: (workingDirectory: string) => Promise<boolean>;
     creating?: boolean;
   } = $props();
   let open = $state(false);
+  let folderDialog = $state(false);
+  let folderTrigger: HTMLElement | null = null;
+  const collapsed = new SvelteSet<string | undefined>();
+  const groups = $derived.by(() => {
+    const byDirectory = new Map<string | undefined, { id: string; number: number }[]>();
+    conversations.forEach(({ id, config }, index) => {
+      const path = config.workingDirectory;
+      const entries = byDirectory.get(path) ?? [];
+      entries.push({ id, number: index + 1 });
+      byDirectory.set(path, entries);
+    });
+    return byDirectory;
+  });
+  const selected = $derived(conversations.find(({ id }) => id === current));
+  $effect(() => {
+    if (selected) {
+      const path = selected.config.workingDirectory;
+      untrack(() => collapsed.delete(path));
+    }
+  });
+
+  function folderName(path: string | undefined) {
+    if (path === undefined) return "Default workspace";
+    const segments = path.startsWith("/") ? path.split("/") : path.split(/[\\/]+/);
+    return segments.filter(Boolean).at(-1) ?? path;
+  }
+
 </script>
 
 {#snippet navigation()}
@@ -25,40 +59,94 @@
       <img src={`${base}/logo.svg`} alt="" width="32" height="32" />
       ChatOllama
     </a>
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label="New conversation"
-      data-tip="New conversation"
-      disabled={creating}
-      onclick={() => {
-        open = false;
-        onnew();
-      }}><SquarePen size={18} /></Button
-    >
+    <div class="heading-actions">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="New conversation in a folder"
+        title="New conversation in a folder"
+        disabled={creating}
+        onclick={async (event) => {
+          folderTrigger = open ? document.getElementById("history-trigger") : event.currentTarget;
+          open = false;
+          await tick();
+          folderDialog = true;
+        }}><FolderPlus size={18} /></Button
+      >
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="New conversation"
+        data-tip="New conversation"
+        disabled={creating}
+        onclick={() => {
+          open = false;
+          onnew();
+        }}><SquarePen size={18} /></Button
+      >
+    </div>
   </div>
   <nav aria-label="Conversations" class="conversation-list">
-    {#each conversations as conversation, i (conversation.id)}
-      <a
-        href={`/?conversation=${encodeURIComponent(conversation.id)}`}
-        class:active={current === conversation.id}
-        aria-current={current === conversation.id ? "page" : undefined}
-        onclick={(event) => {
-          if (
-            event.button ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          )
-            return;
-          event.preventDefault();
-          open = false;
-          onselect(conversation.id);
-        }}
-      >
-        <span class="truncate">Conversation {i + 1}</span>
-      </a>
+    {#each groups as [path, entries] (path)}
+      {@const name = folderName(path)}
+      {@const expanded = !collapsed.has(path)}
+      <div role="group" aria-label={path ?? name} class="folder-group">
+        <div class="folder-heading">
+          <button
+            type="button"
+            class="folder-toggle"
+            aria-expanded={expanded}
+            title={path ?? name}
+            onclick={() => {
+              if (expanded) collapsed.add(path);
+              else collapsed.delete(path);
+            }}
+          >
+            {#if expanded}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+            <Folder size={15} />
+            <span class="truncate">{name}</span>
+          </button>
+          {#if path}
+            <Button
+              variant="ghost"
+              size="icon"
+              class="folder-new"
+              aria-label={`New conversation in ${name}`}
+              title={`New conversation in ${path}`}
+              disabled={creating}
+              onclick={() => {
+                open = false;
+                collapsed.delete(path);
+                onnew(path);
+              }}><Plus size={15} /></Button
+            >
+          {/if}
+        </div>
+        {#if expanded}
+          {#each entries as conversation (conversation.id)}
+            <a
+              href={`/?conversation=${encodeURIComponent(conversation.id)}`}
+              class:active={current === conversation.id}
+              aria-current={current === conversation.id ? "page" : undefined}
+              onclick={(event) => {
+                if (
+                  event.button ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                open = false;
+                onselect(conversation.id);
+              }}
+            >
+              <span class="truncate">Conversation {conversation.number}</span>
+            </a>
+          {/each}
+        {/if}
+      </div>
     {:else}<p class="muted">No conversations yet</p>{/each}
   </nav>
   <div class="sidebar-footer">
@@ -92,3 +180,37 @@
     </Dialog.Content>
   </Dialog.Portal>
 </Dialog.Root>
+
+<WorkingDirectoryDialog bind:open={folderDialog} oncreate={oncreatefolder} restoreFocus={() => folderTrigger?.focus()} />
+
+<style>
+  .heading-actions { display: flex; align-items: center; }
+  .folder-group + .folder-group { margin-top: 8px; }
+  .folder-heading {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    gap: 2px;
+    color: var(--muted);
+  }
+  .folder-toggle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    min-height: 36px;
+    gap: 6px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .folder-toggle :global(svg) { flex-shrink: 0; }
+  .folder-toggle:hover { background: #efefec; }
+  .folder-group a { margin-left: 18px; }
+  :global(.folder-new) { width: 32px; height: 32px; flex-shrink: 0; }
+</style>

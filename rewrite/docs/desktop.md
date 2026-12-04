@@ -97,7 +97,8 @@ web-mode owner: stop that server and relaunch in local mode first.
 There is no workspace login. Managed local mode authenticates every request with
 a random per-launch token; Electron adds it only to the exact backend origin.
 The renderer has no Node integration and runs sandboxed with context isolation.
-The preload exposes only opening an HTTP(S) link in the system browser. Remote
+The preload exposes opening an HTTP(S) link in the system browser and choosing
+a working directory through the native folder picker. Remote
 pages and unsafe URL schemes cannot navigate the app window.
 
 Provider OAuth uses the system browser. The existing pi provider runtime owns

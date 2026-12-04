@@ -41,6 +41,8 @@ const publicErrors: Record<string, [number, string]> = {
   AUTH_STALE: [409,"Login prompt expired; refresh status"],
   AUTH_REQUIRED: [401,"Connect this provider in Settings before sending"],
   MODEL_NOT_FOUND: [400,"Select a model from this service catalog"],
+  INVALID_WORKING_DIRECTORY: [400, "Enter an existing, accessible absolute folder path on the ChatOllama host."],
+  WORKING_DIRECTORY_UNAVAILABLE: [409, "The conversation’s working directory is unavailable. Restore the folder to continue."],
   INVALID_ID: [400, "Invalid conversation ID"],
   INVALID_INPUT: [400, "Invalid request input"],
   NOT_FOUND: [404, "Conversation not found"],
@@ -108,7 +110,10 @@ export function config(value: Record<string, unknown>): ConversationConfig {
       !/^[a-zA-Z0-9_-]{1,100}$/.test(value.providerId))
   )
     throw new ApiError(400, "INVALID_INPUT", "Invalid provider");
+  if (value.workingDirectory !== undefined && typeof value.workingDirectory !== "string")
+    throw new ApiError(400, "INVALID_WORKING_DIRECTORY", "Expected a folder path");
   return {
+    ...(value.workingDirectory === undefined ? {} : { workingDirectory: value.workingDirectory }),
     ...(value.providerId === undefined
       ? {}
       : { providerId: value.providerId as string }),

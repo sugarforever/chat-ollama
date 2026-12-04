@@ -48,13 +48,26 @@ This folder has its own workspace boundary and lockfile; do not install the lega
 Pinned runtime: `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, and `@earendil-works/chord` **1.5.2**. Upstream requires Node >=22.19.0; Node 24 is the selected supported LTS line. SvelteKit 2.49.1, Svelte 5.45.6, adapter-node 5.5.7, Vite 7.2.2, TypeScript 5.9.3, and Vitest 4.0.13 are pinned. See pnpm-lock.yaml for transitive pins.
 
 Every conversation includes pi durable's native `read`, `write`, `edit`, and
-`bash` tools via its `CodingTools` extension. The tools use a persistent working
-directory at `DATA_DIR/sessions/workspaces/<conversation-id>`; existing
-conversations receive them when reopened after restarting the app. This working
-directory is not a sandbox: tools have the app process's filesystem, network,
-and process permissions (the `node` user in Docker). Native tools retain pi
-durable's interruption/replay behavior. Selected MCP tools and
-`search_knowledge` for selected knowledge bases remain available alongside them.
+`bash` tools via its `CodingTools` extension. **New conversation** uses its own
+persistent directory at `DATA_DIR/sessions/workspaces/<conversation-id>`.
+Existing conversations without a selected folder use the same default.
+
+**New conversation in a folder** sets the working directory for the life of
+that conversation. **Browse** opens the system folder picker on desktop and a
+folder browser for the ChatOllama host on the web. You can also enter an
+existing absolute path. With Docker, mount the project into the container and
+browse to its location there. The sidebar groups
+conversations by their selected folder and lets you start another conversation
+in each group. If a folder becomes unavailable, conversation history remains
+readable. Restore the folder to send new messages in that conversation.
+Chat history and pi durable state are stored in
+`DATA_DIR/sessions/<conversation-id>.sqlite`. The
+`DATA_DIR/sessions/catalogue.sqlite` database records the chosen folder.
+
+The tools have the app process's filesystem, network, and process permissions
+(the `node` user in Docker). Native tools retain pi durable's interruption and
+replay behavior. Selected MCP tools and `search_knowledge` for selected
+knowledge bases remain available alongside them.
 
 ChatOllama supplies a compact general-purpose assistant policy through a pi durable
 prompt section, separate from tool declarations and third-party skill contents.

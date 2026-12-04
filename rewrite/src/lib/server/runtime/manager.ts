@@ -4,7 +4,8 @@ import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import type { ConversationConfig, ProviderSelection } from "../../contracts";
+import type { ConversationConfig, ConversationSummary, ProviderSelection } from "../../contracts";
+import { resolveWorkingDirectory } from "./working-directory";
 import { openCatalogue } from "../db";
 import { ApiError, validateConversationId } from "../errors";
 import {
@@ -127,6 +128,7 @@ export function createSessionManager(options: {
           loadSkillContext: options.loadSkillContext
             ? () => options.loadSkillContext!(currentConfig())
             : undefined,
+          workingDirectory: row.config.workingDirectory,
           mcpServerIds: row.config.mcpServerIds,
           mcpConfigs,
           tools: [
@@ -176,6 +178,9 @@ export function createSessionManager(options: {
         )
       )
         throw new ApiError(400, "INVALID_INPUT", "Unknown MCP server");
+      if (config.workingDirectory !== undefined) {
+        config = { ...config, workingDirectory: await resolveWorkingDirectory(config.workingDirectory) };
+      }
       const id = randomUUID();
       validateConversationId(id);
       // Catalogue intent precedes session creation; startup completes interrupted creation.
@@ -237,7 +242,7 @@ export function createSessionManager(options: {
         throw new ApiError(404, "NOT_FOUND", "Conversation not found");
       return openSession(id);
     },
-    async listConversations() {
+    async listConversations(): Promise<ConversationSummary[]> {
       return (await catalogue)
         .list()
         .map(({ id, config, createdAt }) => ({ id, config, createdAt }));
