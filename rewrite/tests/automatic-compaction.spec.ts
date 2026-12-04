@@ -196,3 +196,31 @@ test("SIGKILL during a summary resumes captured budgets before applying a new id
   await recovered.close();
   expect(await readFile(join(f.directory, "workspaces", "one", "action.log"), "utf8")).toBe("done\n");
 });
+
+test("output caps at half the window or above dispatch under a safe runtime cap", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "compaction-native-cap-"));
+  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  const model = await modelServer();
+  model.release();
+  cleanups.push(() => model.close());
+  // Native catalogs such as MiniMax-M3.1-Flash advertise maxTokens=524288 with
+  // a 1000000 context window, which leaves no room for prompt overhead.
+  const endpoint = {
+    baseUrl: model.baseUrl, apiKey: "test", modelId: "fixture",
+    model: { ...captureModel("custom", "fixture", model.baseUrl), contextWindow: 1000000, maxTokens: 524288 },
+  };
+  const file = join(directory, "one.sqlite");
+  const session = await openAgentSession("one", file, endpoint);
+  cleanups.push(() => session.close());
+  await session.submit("flash", "Hello Flash");
+  await expect.poll(async () => (await session.snapshot()).status).toBe("idle");
+  const snapshot = await session.snapshot();
+  expect(snapshot.entries.some((entry: any) => entry.kind === "assistant" && entry.content.includes("Recovered answer"))).toBe(true);
+  expect(model.requests).toHaveLength(1);
+  const body = JSON.parse(model.requests[0].prompt);
+  expect(body.max_tokens ?? body.max_completion_tokens).toBe(250000);
+  const policy = await savedPolicy(file);
+  expect(policy.reserveTokens).toBeLessThan(endpoint.model.contextWindow);
+  expect(policy.reserveTokens).toBeGreaterThan(500000);
+  expect(policy.keepRecentTokens).toBeGreaterThan(0);
+});
