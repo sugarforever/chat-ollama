@@ -351,12 +351,12 @@ test("conversation links restore snapshots through Back and Forward", async ({pa
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(b));
   await expect(page.getByLabel("Message",{exact:true})).toBeEnabled();
-  await expect(page.getByText("history navigation marker",{exact:true})).toHaveCount(0);
+  await expect(page.getByRole("log").getByText("history navigation marker",{exact:true})).toHaveCount(0);
   await page.goForward();
   await expect(page).toHaveURL(new RegExp(a));
-  await expect(page.getByText("history navigation marker",{exact:true})).toBeVisible();
+  await expect(page.getByRole("log").getByText("history navigation marker",{exact:true})).toBeVisible();
   await page.reload();
-  await expect(page.getByText("history navigation marker",{exact:true})).toBeVisible();
+  await expect(page.getByRole("log").getByText("history navigation marker",{exact:true})).toBeVisible();
 });
 
 test("administrator opens responsive chat and independent secret-preserving settings", async ({
@@ -693,11 +693,11 @@ test("reloading an older selected conversation keeps that conversation", async (
     .getByRole("link");
   await buttons.nth((await buttons.count()) - 2).click();
   await expect(
-    page.getByText("first conversation marker", { exact: true }),
+    page.getByRole("log").getByText("first conversation marker", { exact: true }),
   ).toBeVisible();
   await page.reload();
   await expect(
-    page.getByText("first conversation marker", { exact: true }),
+    page.getByRole("log").getByText("first conversation marker", { exact: true }),
   ).toBeVisible();
 });
 
@@ -893,7 +893,7 @@ test("delayed send snapshot cannot replace the selected conversation", async ({
   await done;
   await settle(page);
   await expect(
-    page.getByText("stale A transcript", { exact: true }),
+    page.getByRole("log").getByText("stale A transcript", { exact: true }),
   ).toHaveCount(0);
 });
 test("delayed Stop snapshot cannot replace the selected conversation", async ({
@@ -917,7 +917,7 @@ test("delayed Stop snapshot cannot replace the selected conversation", async ({
   await settle(page);
   held();
   await expect(
-    page.getByText("hold stale Stop A", { exact: true }),
+    page.getByRole("log").getByText("hold stale Stop A", { exact: true }),
   ).toHaveCount(0);
 });
 for (const phase of ["catalogue", "settings", "snapshot"])
@@ -1165,7 +1165,7 @@ test("named providers can be saved in Settings and switched within a conversatio
   await page.getByRole("button",{name:"Change model",exact:true}).click();
   await expect(page.getByRole('group',{name:'Second provider',exact:true}).getByRole('button',{name:'second-selected-model',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.keyboard.press('Escape');
-  await expect(page.getByText("history before switching", { exact: true })).toBeVisible();
+  await expect(page.getByRole("log").getByText("history before switching", { exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("conversation")).toBe(id);
   await page.getByLabel("Message", { exact: true }).fill("history after switching");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -1680,11 +1680,11 @@ test('composer sends with command or control Enter and preserves multiline and I
  await message.dispatchEvent('keydown',{key:'Enter',code:'Enter',ctrlKey:true,isComposing:true});
  expect(posts).toBe(0);
  await message.press('Meta+Enter');
- await expect(page.getByText('Keyboard first line',{exact:true})).toBeVisible();
+ await expect(page.getByRole('log').getByText('Keyboard first line',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Send message',exact:true})).toBeVisible();
  await message.fill('Keyboard control message');
  await message.press('Control+Enter');
- await expect(page.getByText('Keyboard control message',{exact:true})).toBeVisible();
+ await expect(page.getByRole('log').getByText('Keyboard control message',{exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Send message',exact:true})).toBeVisible();
  await message.fill('   ');
  await message.press('Control+Enter');
@@ -1699,7 +1699,7 @@ test('composer sends with command or control Enter and preserves multiline and I
  await message.press('Control+Enter');
  await message.dispatchEvent('keydown',{key:'Enter',ctrlKey:true,repeat:true});
  release();
- await expect(page.getByText('Keyboard repeated message',{exact:true})).toBeVisible();
+ await expect(page.getByRole('log').getByText('Keyboard repeated message',{exact:true})).toBeVisible();
  expect(posts).toBe(3);
 });
 
