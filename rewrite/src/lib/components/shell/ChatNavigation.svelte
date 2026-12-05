@@ -197,6 +197,7 @@
     display: flex;
     flex: 1;
     align-items: center;
+    justify-content: flex-start;
     min-width: 0;
     min-height: 36px;
     gap: 6px;

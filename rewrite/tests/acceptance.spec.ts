@@ -270,7 +270,12 @@ test("folder conversations are grouped and the folder can be reused", async ({ p
   await expect(group.locator('[aria-current="page"]')).toHaveCount(1);
   await page.reload();
   await expect(group.getByRole("link")).toHaveCount(2);
-  await expect(page.getByRole("group", { name: "Default workspace" }).getByRole("link").first()).toBeVisible();
+  const defaultGroup = page.getByRole("group", { name: "Default workspace" });
+  await expect(defaultGroup.getByRole("link").first()).toBeVisible();
+  const projectArrow = group.getByRole("button", { name: "Project A", exact: true }).locator("svg").first();
+  const defaultArrow = defaultGroup.getByRole("button", { name: "Default workspace", exact: true }).locator("svg").first();
+  expect(await defaultArrow.evaluate((icon) => icon.getBoundingClientRect().left))
+    .toBe(await projectArrow.evaluate((icon) => icon.getBoundingClientRect().left));
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open conversations" }).click();
