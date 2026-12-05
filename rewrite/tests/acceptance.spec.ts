@@ -289,6 +289,29 @@ test("folder conversations are grouped and the folder can be reused", async ({ p
   await expect(drawer.getByRole("group", { name: canonical, exact: true }).getByRole("link")).toHaveCount(3);
 });
 
+test("first request names the conversation in the sidebar and header", async ({ page }) => {
+  await openWorkspace(page);
+  await configure(page);
+  await create(page);
+  const title = "Plan a focused workday";
+  await page.getByLabel("Message", { exact: true }).fill("Help me plan a focused workday.");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  const sidebar = page.getByRole("navigation", { name: "Conversations" });
+  await expect(sidebar.getByRole("link", { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(sidebar.getByRole("link", { name: title, exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole("log")).toContainText("A focused workday");
+  await page.screenshot({ path: "test-results/conversation-title-desktop.png" });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open conversations" }).click();
+  const drawer = page.getByRole("dialog", { name: "Conversations", exact: true });
+  await expect(drawer.getByRole("link", { name: title, exact: true })).toHaveAttribute("aria-current", "page");
+});
+
 test("new conversation waits for initial history restoration", async ({page}) => {
   await openWorkspace(page); await configure(page); await create(page);
   let release!: () => void;

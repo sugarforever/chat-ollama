@@ -776,14 +776,20 @@ pre {
     padding: 4px 8px 4px 60px;
     gap: 8px;
   }
+  .topbar:has(.model-chip) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
   .topbar:has(.model-chip) .top-title {
-    display: none;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-bottom: 4px;
   }
   [data-slot="button"].model-chip {
     min-height: 44px;
     height: 44px;
-    max-width: calc(100% - 52px);
-    flex: 1;
+    max-width: 100%;
   }
   .main {
     overflow: hidden;

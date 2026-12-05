@@ -23,6 +23,8 @@ import {
   InboxDoc,
   LiveDoc,
   defineDoc,
+  type Cursor,
+  type EntryRecord,
   type InboxState,
   type LiveState,
   type SubmissionRecord,
@@ -31,6 +33,7 @@ import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite
 import { projectState } from "./projection";
 import { ASSISTANT_INSTRUCTIONS } from "./prompt";
 import { ApiError } from "../errors";
+import { conversationTitle } from "./conversation-title";
 import { requireWorkingDirectory } from "./working-directory";
 import { effectiveModelMetadata } from "../model-limits";
 import {
@@ -80,6 +83,7 @@ export async function openAgentSession(
   toolOptions: {
     selection?: () => ProviderSelection;
     workingDirectory?: string;
+    naming?: { title?: string; save: (title: string) => void };
     mcpServerIds?: string[];
     mcpConfigs?: McpConfig[];
     tools?: RuntimeTool[];
@@ -213,6 +217,31 @@ export async function openAgentSession(
       },
     });
     abortUncertainRun = () => root.abort(context);
+    const naming = toolOptions.naming;
+    let title = naming?.title;
+    function nameFrom(entry: EntryRecord) {
+      const message = entry.model?.find((item) => item.role === "user");
+      if (!message || !naming) return;
+      const content = typeof message.content === "string" ? message.content
+        : message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("");
+      const generated = conversationTitle(content);
+      naming.save(generated);
+      title = generated;
+    }
+    if (naming && !title) {
+      // The public watch is a bounded window. Find the first user request in
+      // full history when opening sessions created before titles were saved.
+      let cursor: Cursor | undefined;
+      do {
+        const page = await root.entries({ order: "ascending" }, 32, cursor, context);
+        const first = page.items.find((entry) => entry.kind === "pi.user");
+        if (first) {
+          nameFrom(first);
+          break;
+        }
+        cursor = page.next;
+      } while (cursor);
+    }
     const committed = await root.watch(context);
     let revision = 0;
     let latest: SubmissionRecord | undefined = (
@@ -254,6 +283,7 @@ export async function openAgentSession(
         latest,
         abortRequested: live?.run && cancelling.has(live.run.taskId),
       });
+      if (title) result.title = title;
       result.queue = ((view.docs["pi.inbox"] as InboxState | undefined)?.items ?? [])
         .flatMap(item => item.mode === "write" ? [] : [{
           id: String(item.id),
@@ -284,6 +314,7 @@ export async function openAgentSession(
     const commitObservation = harness.observeCommits({
       advance(publication) {
         let changed = false;
+        let firstUser: EntryRecord | undefined;
         for (const change of publication.changes) {
           if (
             change.type === "submission" &&
@@ -293,6 +324,11 @@ export async function openAgentSession(
             latest = change.value;
             changed = true;
           }
+          if (
+            naming && !title && change.type === "entry" &&
+            change.value.conversationId === root.id && change.value.kind === "pi.user" &&
+            (!firstUser || change.value.id < firstUser.id)
+          ) firstUser = change.value;
           if (change.type === "task") {
             if (
               change.value.abortRequested &&
@@ -303,7 +339,8 @@ export async function openAgentSession(
             changed = true;
           }
         }
-        if (changed) queueMicrotask(publish);
+        if (firstUser) nameFrom(firstUser);
+        if (changed || firstUser) queueMicrotask(publish);
       },
       end() {},
     });

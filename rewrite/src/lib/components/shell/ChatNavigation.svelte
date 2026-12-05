@@ -28,13 +28,13 @@
   let folderTrigger: HTMLElement | null = null;
   const collapsed = new SvelteSet<string | undefined>();
   const groups = $derived.by(() => {
-    const byDirectory = new Map<string | undefined, { id: string; number: number }[]>();
-    conversations.forEach(({ id, config }, index) => {
-      const path = config.workingDirectory;
+    const byDirectory = new Map<string | undefined, ConversationSummary[]>();
+    for (const conversation of conversations) {
+      const path = conversation.config.workingDirectory;
       const entries = byDirectory.get(path) ?? [];
-      entries.push({ id, number: index + 1 });
+      entries.push(conversation);
       byDirectory.set(path, entries);
-    });
+    }
     return byDirectory;
   });
   const selected = $derived(conversations.find(({ id }) => id === current));
@@ -128,6 +128,7 @@
               href={`/?conversation=${encodeURIComponent(conversation.id)}`}
               class:active={current === conversation.id}
               aria-current={current === conversation.id ? "page" : undefined}
+              title={conversation.title}
               onclick={(event) => {
                 if (
                   event.button ||
@@ -142,7 +143,7 @@
                 onselect(conversation.id);
               }}
             >
-              <span class="truncate">Conversation {conversation.number}</span>
+              <span class="truncate">{conversation.title ?? "New conversation"}</span>
             </a>
           {/each}
         {/if}

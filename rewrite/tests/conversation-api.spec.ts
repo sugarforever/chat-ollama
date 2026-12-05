@@ -110,6 +110,37 @@ test("the web folder picker lists only directories, including symlinks to folder
   expect((await fetch(url)).status).toBe(400);
 });
 
+test("conversation title comes from the first user request and is backfilled on restart", async () => {
+  const { directory, model, start } = await setup();
+  const app = await start();
+  const id = await app.create();
+  const list = async (server: typeof app) => (await (await server.request()).json())[0];
+  expect((await list(app)).title).toBeUndefined();
+  expect((await app.request(`/${id}/messages`, {
+    requestId: "title-1",
+    content: "你好！\n\n## 请帮我修复登录后的跳转问题\n\n这里是复现步骤。",
+  })).status).toBe(202);
+  await until(() => list(app), (row) => row.title === "修复登录后的跳转问题");
+  expect((await (await app.request(`/${id}`)).json()).title).toBe("修复登录后的跳转问题");
+  expect((await app.request(`/${id}/messages`, {
+    requestId: "title-2", content: "再看看保存设置的逻辑",
+  })).status).toBe(202);
+  model.release();
+  expect((await list(app)).title).toBe("修复登录后的跳转问题");
+
+  app.proc.kill("SIGKILL");
+  await new Promise((resolve) => app.proc.once("exit", resolve));
+  const reopened = await start();
+  expect((await list(reopened)).title).toBe("修复登录后的跳转问题");
+  reopened.proc.kill("SIGKILL");
+  await new Promise((resolve) => reopened.proc.once("exit", resolve));
+  const catalogue = new DatabaseSync(join(directory, "sessions", "catalogue.sqlite"));
+  catalogue.exec("ALTER TABLE conversations DROP COLUMN title");
+  catalogue.close();
+  const upgraded = await start();
+  expect((await list(upgraded)).title).toBe("修复登录后的跳转问题");
+});
+
 test("HTTP creation validates and persists a chosen server working directory", async () => {
   const { directory, start } = await setup();
   const app = await start();
