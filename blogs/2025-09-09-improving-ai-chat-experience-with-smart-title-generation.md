@@ -496,5 +496,3 @@ await batchGenerateService.processExistingSessions()
 **技术栈**：Vue3 + Nuxt3 + TypeScript + LangChain + 多种AI模型
 
 **项目地址**：[ChatOllama](https://github.com/sugarforever/chat-ollama)
-
-**文档路径**：`docs/guide/session-title-generation.md`

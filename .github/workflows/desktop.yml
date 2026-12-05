@@ -95,6 +95,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes 'ChatOllama macOS desktop. See rewrite/docs/desktop.md for requirements and limitations.'
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes 'ChatOllama macOS desktop. See the [desktop application guide](https://github.com/sugarforever/chat-ollama/blob/main/rewrite/README.md#desktop-application-macos).'
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
           gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
