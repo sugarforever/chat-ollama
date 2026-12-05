@@ -399,8 +399,6 @@ Create searchable document repositories for enhanced conversations using RAG (Re
 3. **Create & Upload**: Build knowledge bases with your documents
 4. **Chat Enhanced**: AI references your documents automatically
 
-**📖 [Complete Configuration Guide →](docs/guide/knowledge-base-configuration.md)**
-
 Quick setup with Docker:
 ```bash
 # All services included in docker-compose.yaml

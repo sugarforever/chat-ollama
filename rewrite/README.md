@@ -88,7 +88,7 @@ not permission enforcement or a filesystem sandbox.
 
 The adapter exposes application snapshots, admission, Stop, subscriptions and close. pi types stay private. A process manager caches opening promises per conversation. Browser subscription cleanup cannot cancel agent work. SQLite WAL synchronous NORMAL protects against process crashes; no host-loss or power-loss guarantee is claimed.
 
-The release's packaged README/types are the API reference. Pi Durable 1.5.2 uses `observeCommits({advance,end})` for stored publications and `Conversation.watch()` for live progress. `Harness.resume()` starts pending work, `root.abort()` waits for idle, and `Harness.close()` preserves pending tasks. See [provider/authentication design and upgrade validation](docs/provider-auth.md). Unsafe tools interrupted mid-call produce interrupted results; only explicitly replay-safe tools rerun.
+The release's packaged README/types are the API reference. Pi Durable 1.5.2 uses `observeCommits({advance,end})` for stored publications and `Conversation.watch()` for live progress. `Harness.resume()` starts pending work, `root.abort()` waits for idle, and `Harness.close()` preserves pending tasks. Unsafe tools interrupted mid-call produce interrupted results; only explicitly replay-safe tools rerun.
 
 Tests use a real local HTTP model fixture, real pi SQLite storage, and separate Node processes. They verify SIGKILL recovery without resubmission, completed work staying completed, custom URL/key forwarding, concurrent independent conversations, committed watches, explicit Stop, and detached observers.
 
@@ -111,11 +111,11 @@ whose requests are outside the loaded history window may have no input panel.
 
 The application opens directly without a login or admin password. Anyone with network access can use chat, settings, knowledge and MCP tools; bind to localhost for local use or restrict access at your reverse proxy. Set adapter-node `ORIGIN` to the exact public origin: `http://localhost:3000` for direct local HTTP, or `https://chat.example.com` behind TLS. Trust forwarding headers only from your own proxy. Every mutation requires a matching Origin header. Provider account authentication remains available for connecting AI services.
 
-`GET /api/settings` returns named providers, default selection, the official pi-ai chat catalog/auth modes, custom protocols and independent embedding settings. Stored keys, credential environment and OAuth tokens are omitted. `POST /api/settings` accepts the complete `providers` array and/or `defaultProviderId`; omit secrets to preserve them and use an empty key to clear it. Native providers include `service`, `authMode`, `modelId` and an optional base URL/provider credential environment. Service or auth-mode changes do not inherit credentials. Stable provider IDs remain unchanged when renamed. The legacy `chat` alias edits a legacy default only. See [native setup, official account login, cloud credentials and protocol details](docs/provider-auth.md).
+`GET /api/settings` returns named providers, default selection, the official pi-ai chat catalog/auth modes, custom protocols and independent embedding settings. Stored keys, credential environment and OAuth tokens are omitted. `POST /api/settings` accepts the complete `providers` array and/or `defaultProviderId`; omit secrets to preserve them and use an empty key to clear it. Native providers include `service`, `authMode`, `modelId` and an optional base URL/provider credential environment. Service or auth-mode changes do not inherit credentials. Stable provider IDs remain unchanged when renamed. The legacy `chat` alias edits a legacy default only.
 
 URLs must use HTTP(S) without embedded credentials, query strings, or fragments; local endpoints are allowed. `CHAT_*` seeds a named **Legacy chat** provider (`legacy`) once on first startup/settings read, importing previously saved `chat` settings in preference to environment values. Later environment changes do not overwrite imported providers. `EMBEDDING_*` still seeds embeddings until saved. Startup upgrades catalogue records without a provider ID to `legacy`, preserving their model, knowledge and MCP selections. Older creation clients that omit `providerId` use the default **at creation** and persist it. Changing defaults never redirects existing conversations. If the legacy provider is later removed, upgraded conversations must explicitly select another provider.
 
-Model capabilities are managed by the system: native models use Pi’s catalog, and custom model capacities can be supplied in `DATA_DIR/model-capabilities.json`. Users do not need to configure token limits. See [model capabilities and configuration](docs/model-limits.md).
+Model capabilities are managed by the system: native models use Pi’s catalog, and custom model capacities can be supplied in `DATA_DIR/model-capabilities.json`. Users do not need to configure token limits.
 
 Settings persist in `DATA_DIR/app.sqlite` (0600), inside the data directory (0700). Back up the entire directory before upgrading, including SQLite WALs and private per-conversation sidecars; these contain credentials. This is an automatic additive upgrade of the rewrite's existing data, not an import of the Nuxt data format. Retain a pre-upgrade backup for rollback.
 
@@ -188,7 +188,7 @@ vectors are persisted in SQLite; a worker thread scans one row at a time and kee
 only top-k, avoiding a vector copy into the request heap. No external vector
 service or retrieval framework is required. `tests/retrieval-scale.spec.ts`
 generates 100,000 384-dimensional chunks and records latency, process RSS and
-concurrent native chat responsiveness. See `docs/build-evidence.md` for results.
+concurrent native chat responsiveness.
 
 
 ## Browser interface validation
@@ -265,7 +265,7 @@ docker compose start app
 
 Protect the archive as credentials and user content. Restore into an empty volume to avoid mixing two catalogues; retain the original volume until restoration is verified. Never use `docker compose down -v` on valuable data. For a host bind mount, create its directory with ownership writable by container UID/GID 1000 and retain private permissions.
 
-Acceptance now runs `tests/acceptance.spec.ts` against the shipped `server.mjs`, not the custom HTTP harness. Run `pnpm test`, `pnpm check`, `pnpm build`, then `pnpm exec playwright test` **serially**. It covers workspace/settings, named-provider creation and in-conversation switching, uploads/cited retrieval, MCP, Stop, offline/reconnect, SIGKILL chat recovery, actual interrupted indexing recovery, and unsafe MCP no-repeat across two restarts. Fixtures need no external keys. See [build evidence](./docs/build-evidence.md) and the [rewrite validation workflow](../.github/workflows/rewrite.yml) for verification details; the existence of packaging files alone does not establish a successful container smoke test.
+Acceptance now runs `tests/acceptance.spec.ts` against the shipped `server.mjs`, not the custom HTTP harness. Run `pnpm test`, `pnpm check`, `pnpm build`, then `pnpm exec playwright test` **serially**. It covers workspace/settings, named-provider creation and in-conversation switching, uploads/cited retrieval, MCP, Stop, offline/reconnect, SIGKILL chat recovery, actual interrupted indexing recovery, and unsafe MCP no-repeat across two restarts. Fixtures need no external keys. See the [rewrite validation workflow](../.github/workflows/rewrite.yml) for verification details; the existence of packaging files alone does not establish a successful container smoke test.
 
 On a disposable Docker host, `sh tests/container-smoke.sh` builds the image in a unique temporary Compose project, verifies direct access and a saved collection after SIGKILL/restart, and removes only that project's volume. It needs port 3000 free. This smoke is separate from the comprehensive host-built protocol/browser acceptance; its local execution was blocked by Docker availability. Ubuntu CI verified Compose configuration, image construction, and this container restart smoke on commit `ce0fa64`: [validation run](https://github.com/sugarforever/chat-ollama/actions/runs/41158776362). The local Docker limitation does not describe that successful remote run.
 
@@ -332,7 +332,8 @@ retrying the remaining skills.
 ## Desktop application (macOS)
 
 The Electron shell reuses this application and bundles its Node 24 backend.
-See [desktop development, data ownership, packaging and release instructions](docs/desktop.md).
+From this directory, run `pnpm desktop:dev` for development or
+`pnpm desktop:package` to build the macOS app.
 
 ## Automatic context compaction
 

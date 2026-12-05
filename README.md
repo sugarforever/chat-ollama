@@ -76,6 +76,5 @@ model there before indexing knowledge documents.
 Data is saved in `rewrite/data` by default. Set `DATA_DIR` to use another location.
 The app has no login, so the example binds it to your local computer.
 
-See the [application guide](rewrite/README.md) for detailed configuration and
-Docker instructions, or the [provider guide](rewrite/docs/provider-auth.md)
-for provider authentication.
+See the [application guide](rewrite/README.md) for provider authentication,
+configuration and Docker instructions.
