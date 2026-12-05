@@ -9,29 +9,22 @@
   --color-card-foreground: var(--text);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--text);
-  --color-primary: #1b1b19;
-  --color-primary-foreground: #fff;
-  --color-secondary: #efefec;
-  --color-secondary-foreground: #1b1b19;
-  --color-muted: #f7f7f5;
-  --color-muted-foreground: #5c5c57;
-  --color-accent: #efefec;
-  --color-accent-foreground: #1b1b19;
-  --color-destructive: #be3329;
-  --color-border: #e5e4e0;
-  --color-input: #d3d2cd;
-  --color-ring: #3346c9;
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--inset);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--sidebar);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--inset);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--accent);
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 12px;
-}
-
-:root {
-  --secondary: #efefec;
-  --foreground: #1b1b19;
-  --primary: #1b1b19;
-  --destructive: #be3329;
 }
 
 @layer base {

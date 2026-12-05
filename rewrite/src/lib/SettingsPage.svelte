@@ -17,6 +17,9 @@
     Plus,
     Trash2,
     CheckCircle2,
+    CircleAlert,
+    Cpu,
+    Plug,
     LoaderCircle,
     RotateCw,
   } from "@lucide/svelte";
@@ -757,103 +760,75 @@
               </div>
             {/each}
           {/if}
-          {#if selected}
+          {#each settings.providers.filter((p: any) => p.id === selected) as p (p.id)}
+            {@const discover = usesDiscovery(p)}
+            {@const service = settings.catalog.find((v: any) => v.id === p.service)}
+            {@const models = discover ? modelOptions : (service?.models ?? []).map((model: { id: string }) => model.id)}
             <form
-              class="stack"
+              class="provider-editor"
               onsubmit={(e) => {
                 e.preventDefault();
                 autoSaveProvider();
               }}
             >
-              <div class="section-heading">
+              <header class="editor-header">
                 <Button
                   href="/settings/providers"
                   variant="ghost"
-                  size="icon"
+                  size="sm"
+                  class="-ml-2"
                   aria-label="Back to providers"
-                  title="Back to providers"><ArrowLeft /></Button
-                >
-                <h2 class="editor-title">
-                  <ProviderLogo
-                    service={settings.providers.find(
-                      (p: any) => p.id === selected,
-                    )?.service}
-                    name={settings.providers.find((p: any) => p.id === selected)
-                      ?.name ?? ""}
-                    baseUrl={settings.providers.find(
-                      (p: any) => p.id === selected,
-                    )?.baseUrl ?? ""}
-                  />{settings.providers.find((p: any) => p.id === selected)
-                    ?.name}
-                </h2>
-              </div>
+                ><ArrowLeft />All providers</Button>
+                <div class="editor-identity">
+                  <span class="editor-logo">
+                    <ProviderLogo service={p.service} name={p.name} baseUrl={p.baseUrl} />
+                  </span>
+                  <h2>{p.name || "New provider"}</h2>
+                  {#if settings.defaultProviderId === p.id}
+                    <span class="default-badge">Default provider</span>
+                  {/if}
+                </div>
+              </header>
 
-              <div class="grid">
-                {#each settings.providers.filter((p: any) => p.id === selected) as p (p.id)}
-                  <fieldset
-                    class="card stack"
-                    aria-label={`Provider ${p.name}`}
-                  >
-                    <legend class="sr-only"
-                      ><span class="legend-content"
-                        ><ProviderLogo
-                          service={p.service}
-                          name={p.name}
-                          baseUrl={p.baseUrl}
-                        />{p.name}</span
-                      ></legend
-                    >
-                    <label
-                      >Name<Input
-                        bind:value={p.name}
-                        required
-                        maxlength={100}
-                      /></label
-                    >
+              <fieldset class="provider-sections">
+                <legend class="sr-only">Provider {p.name}</legend>
+
+                <section class="editor-section" aria-labelledby="provider-connection">
+                  <h3 id="provider-connection"><Plug size={16} />Connection</h3>
+                  <div class="editor-fields">
+                    <label>
+                      Name
+                      <Input bind:value={p.name} required maxlength={100} />
+                    </label>
+
                     {#if p.service === "custom"}
-                      <label
-                        >Base URL<Input
-                          bind:value={p.baseUrl}
-                          required
-                          type="url"
-                        /></label
-                      >
-                      <label
-                        >Authentication<NativeSelect
-                          class="w-full"
-                          aria-label="Authentication"
-                          bind:value={p.authMode}
-                          ><option value="api_key">API key</option><option
-                            value="none"
-                            >No authentication (local endpoint)</option
-                          ></NativeSelect
-                        ></label
-                      >
-                      <label
-                        >API protocol<NativeSelect
-                          class="w-full"
-                          aria-label="API protocol"
-                          bind:value={p.protocol}
-                          ><option value="openai-completions"
-                            >OpenAI completions</option
-                          ><option value="openai-responses"
-                            >OpenAI responses</option
-                          ><option value="anthropic-messages"
-                            >Anthropic messages</option
-                          ><option value="google-generative-ai"
-                            >Google generative AI</option
-                          ></NativeSelect
-                        ></label
-                      >
+                      <label>
+                        Base URL
+                        <Input bind:value={p.baseUrl} required type="url" />
+                      </label>
+                      <div class="connection-options">
+                        <label>
+                          Authentication
+                          <NativeSelect class="w-full" aria-label="Authentication" bind:value={p.authMode}>
+                            <option value="api_key">API key</option>
+                            <option value="none">No authentication (local endpoint)</option>
+                          </NativeSelect>
+                        </label>
+                        <label>
+                          API protocol
+                          <NativeSelect class="w-full" aria-label="API protocol" bind:value={p.protocol}>
+                            <option value="openai-completions">OpenAI completions</option>
+                            <option value="openai-responses">OpenAI responses</option>
+                            <option value="anthropic-messages">Anthropic messages</option>
+                            <option value="google-generative-ai">Google generative AI</option>
+                          </NativeSelect>
+                        </label>
+                      </div>
                     {:else}
                       <dl class="connection-details">
                         <div>
                           <dt>Model service</dt>
-                          <dd>
-                            {settings.catalog.find(
-                              (v: any) => v.id === p.service,
-                            )?.name ?? "Custom endpoint"}
-                          </dd>
+                          <dd>{service?.name ?? "Custom endpoint"}</dd>
                         </div>
                         <div>
                           <dt>Authentication</dt>
@@ -867,111 +842,110 @@
                                   : "API key"}
                           </dd>
                         </div>
-                        <div>
+                        <div class="endpoint-detail">
                           <dt>Base URL</dt>
                           <dd>{p.baseUrl || "Provider-managed endpoint"}</dd>
                         </div>
                       </dl>
                     {/if}
-                    {#if !usesDiscovery(p)}
-                      <label
-                        >Default model ID<NativeSelect
-                          class="w-full"
-                          aria-label="Default model ID"
-                          bind:value={p.modelId}
-                        >
-                          {#each settings.catalog.find((v: any) => v.id === p.service)?.models ?? [] as model}<option
-                              value={model.id}>{model.id}</option
-                            >{/each}
-                        </NativeSelect></label
-                      >
-                    {/if}
+
                     {#if !p.service || p.authMode === "api_key"}
-                      <label
-                        >API key<Input
+                      <label>
+                        API key
+                        <Input
                           type="password"
                           bind:value={providerKeys[p.id]}
                           autocomplete="new-password"
-                          placeholder={p.hasApiKey
-                            ? "Key saved · leave blank to keep"
-                            : "Enter API key"}
-                        /></label
-                      >
+                          placeholder={p.hasApiKey ? "Key saved · leave blank to keep" : "Enter API key"}
+                        />
+                      </label>
                     {/if}
-                    {#if usesDiscovery(p)}
-                      {#if discoveryState === "loading"}<p
-                          class="discovery-message"
-                          aria-live="polite"
-                        >
-                          <LoaderCircle size={16} class="animate-spin" />Testing
-                          connection and loading models…
-                        </p>
-                      {:else if discoveryState === "error"}<div
-                          class="discovery-message"
-                        >
-                          <p class="error" role="alert">{discoveryError}</p>
+
+                    {#if discover}
+                      <div class="connection-feedback" class:verified={discoveryState === "success"} class:connection-failed={discoveryState === "error"}>
+                        {#if discoveryState === "loading"}
+                          <p aria-live="polite">
+                            <LoaderCircle size={16} class="animate-spin motion-reduce:animate-none" />
+                            Testing connection and loading models…
+                          </p>
+                        {:else if discoveryState === "error"}
+                          <p role="alert"><CircleAlert size={16} />{discoveryError}</p>
                           <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Retry connection"
-                            title="Retry connection"
+                            variant="outline"
+                            size="sm"
                             onclick={() => {
                               discoverySignature = "";
                               scheduleDiscovery(p, providerKeys[p.id] ?? "");
-                            }}><RotateCw /></Button
-                          >
-                        </div>
-                      {:else if discoveryState === "success"}<p
-                          class="discovery-message"
-                          aria-live="polite"
-                        >
-                          <CheckCircle2 size={16} />Connection verified · {modelOptions.length}
-                          models
-                        </p>
-                      {:else}<p class="muted">
-                          Enter your API key to connect and load available
-                          models.
-                        </p>{/if}
-                      {#if discoveryState === "success"}<label
-                          >Default model ID<NativeSelect
-                            class="w-full"
-                            aria-label="Default model ID"
-                            bind:value={p.modelId}
-                            >{#each modelOptions as id}<option value={id}
-                                >{id}</option
-                              >{/each}</NativeSelect
-                          ></label
-                        >{/if}
-                    {/if}
-                    {#if p.service && p.service !== "custom" && !usesDiscovery(p)}{#key `${p.id}:${p.service}:${p.authMode}`}<ProviderAuth
+                            }}
+                          ><RotateCw />Retry connection</Button>
+                        {:else if discoveryState === "success"}
+                          <p aria-live="polite">
+                            <CheckCircle2 size={16} />Connection verified
+                          </p>
+                        {:else}
+                          <p>Enter your API key to connect and load available models.</p>
+                        {/if}
+                      </div>
+                    {:else if p.service && p.service !== "custom"}
+                      {#key JSON.stringify([p.id, p.service, p.authMode])}
+                        <ProviderAuth
                           id={p.id}
                           mode={p.authMode}
                           service={p.service}
                           beforeConnect={persistProviders}
-                          onStatus={(connected) =>
-                            syncConnection(p.id, connected)}
-                        />{/key}{/if}
-                    {#if !creatingConnection}<Button
-                        variant="destructive"
-                        size="icon"
-                        aria-label="Remove provider"
-                        title="Remove provider"
-                        disabled={settings.providers.length === 1}
-                        onclick={() => (removeOpen = true)}><Trash2 /></Button
-                      >{/if}
-                  </fieldset>
-                {/each}
-              </div>
-              <SaveIndicator
-                state={providerSaveState}
-                hint="Changes save automatically. API keys save only after a successful connection test."
-                onretry={() => {
-                  providerSaveAttempt = "";
-                  autoSaveProvider();
-                }}
-              />
+                          onStatus={(connected) => syncConnection(p.id, connected)}
+                        />
+                      {/key}
+                    {/if}
+                  </div>
+                </section>
+
+                <section class="editor-section" aria-labelledby="provider-model">
+                  <h3 id="provider-model"><Cpu size={16} />Default model</h3>
+                  <div class="editor-fields">
+                    {#if !discover || discoveryState === "success"}
+                      <label>
+                        Default model ID
+                        <NativeSelect class="w-full" aria-label="Default model ID" bind:value={p.modelId}>
+                          {#each models as id}
+                            <option value={id}>{id}</option>
+                          {/each}
+                        </NativeSelect>
+                        <span class="muted">
+                          {#if discover}{modelOptions.length} available {modelOptions.length === 1 ? "model" : "models"}. {/if}
+                          Used when starting a conversation with this provider.
+                        </span>
+                      </label>
+                    {:else}
+                      <p class="muted">Available once the connection is verified.</p>
+                    {/if}
+                  </div>
+                </section>
+              </fieldset>
+
+              <footer class="editor-footer">
+                <div class="editor-save">
+                  <span class="muted">Changes save automatically.</span>
+                  <SaveIndicator
+                    state={providerSaveState}
+                    hint="Changes save automatically. API keys save only after a successful connection test."
+                    onretry={() => {
+                      providerSaveAttempt = "";
+                      autoSaveProvider();
+                    }}
+                  />
+                </div>
+                {#if !creatingConnection}
+                  <Button
+                    variant="destructive"
+                    disabled={settings.providers.length === 1}
+                    title={settings.providers.length === 1 ? "Keep at least one provider configuration" : undefined}
+                    onclick={() => (removeOpen = true)}
+                  ><Trash2 />Remove provider</Button>
+                {/if}
+              </footer>
             </form>
-          {/if}
+          {/each}
         </section>
       {:else if tab === "embeddings"}
         <section>
@@ -1120,6 +1094,7 @@
       ></AlertDialog.Header
     ><AlertDialog.Footer
       ><AlertDialog.Cancel>Cancel</AlertDialog.Cancel><AlertDialog.Action
+        variant="destructive"
         onclick={() => void removeProvider()}
         >Remove provider</AlertDialog.Action
       ></AlertDialog.Footer
@@ -1171,13 +1146,6 @@
   }
   .section-heading h2 {
     margin: 0;
-  }
-  .editor-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex: 1;
-    overflow-wrap: anywhere;
   }
   .section-heading p {
     margin: 6px 0 0;
@@ -1311,57 +1279,161 @@
     flex: 1;
     overflow-wrap: anywhere;
   }
-  .legend-content {
-    display: inline-flex;
+  .provider-editor {
+    display: grid;
+    gap: 20px;
+    container-type: inline-size;
+  }
+  .editor-header {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+  }
+  .editor-identity {
+    display: flex;
     align-items: center;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    min-width: 0;
   }
-  .settings-content .grid {
-    grid-template-columns: minmax(0, 1fr);
+  .editor-identity h2 {
+    margin: 0;
+    font-size: 24px;
   }
-  .settings-content :global(fieldset.card) {
+  .editor-logo {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--sidebar);
+  }
+  .default-badge {
+    border-radius: 999px;
+    padding: 3px 9px;
+    color: var(--accent);
+    background: var(--accent-subtle);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .provider-sections {
+    min-width: 0;
     margin: 0;
     padding: 0;
+    display: grid;
+    gap: 16px;
     border: 0;
-    border-radius: 0;
   }
-  .settings-content :global(fieldset.card > legend) {
-    padding: 0 0 24px;
+  .editor-section {
+    display: grid;
+    grid-template-columns: minmax(0, 144px) minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .editor-section h3 {
+    display: flex;
+    align-items: center;
+    align-self: start;
+    gap: 8px;
+    margin: 0;
     font-weight: 600;
-    font-size: 20px;
   }
-  .connection-details {
-    display: grid;
-    gap: 10px;
-    padding: 8px 0 24px;
-    margin: 0 0 8px;
-    border-bottom: 1px solid var(--border);
+  .editor-section h3 :global(svg) {
+    flex: none;
+    color: var(--muted);
   }
-  .connection-details div {
+  .editor-fields {
     display: grid;
-    grid-template-columns: 120px minmax(0, 1fr);
+    min-width: 0;
     gap: 16px;
   }
-  .connection-details dt {
-    color: var(--muted);
+  .editor-fields p {
+    margin: 0;
+  }
+  .connection-options,
+  .connection-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .connection-details {
+    margin: 0;
+    padding: 12px;
+    border-radius: var(--radius);
+    background: var(--sidebar);
     font-size: 13px;
+  }
+  .connection-details dt {
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 12px;
   }
   .connection-details dd {
     margin: 0;
-    overflow-wrap: anywhere;
-    font-size: 13px;
   }
-  .connection-details div:last-child dd {
+  .endpoint-detail {
+    grid-column: 1 / -1;
+  }
+  .endpoint-detail dd {
     font-family: var(--font-mono);
   }
-  .discovery-message {
+  .connection-feedback,
+  .editor-footer,
+  .editor-save {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .connection-feedback {
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    background: var(--sidebar);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .connection-feedback p {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 13px;
   }
-  .discovery-message p {
+  .connection-feedback :global(svg) {
+    flex: none;
+  }
+  .connection-feedback.verified {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 8%, var(--surface));
+  }
+  .connection-feedback.connection-failed,
+  .settings-content > .error {
+    color: var(--destructive);
+    background: color-mix(in srgb, var(--destructive) 8%, var(--surface));
+  }
+  .editor-footer {
+    justify-content: space-between;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .editor-save :global(.save-indicator) {
+    min-height: 0;
     margin: 0;
+  }
+  @container (max-width: 520px) {
+    .editor-section {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 16px;
+    }
+  }
+  @container (max-width: 380px) {
+    .connection-options {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .empty {
     margin: 0;
@@ -1376,10 +1448,6 @@
     }
     .vendor-grid {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .connection-details div {
-      grid-template-columns: 92px minmax(0, 1fr);
-      gap: 8px;
     }
     .provider-row {
       padding: 12px;

@@ -3,6 +3,7 @@
   import Button from "$lib/components/ui/button/button.svelte";
   import Input from "$lib/components/ui/input/input.svelte";
 
+  import { CheckCircle2 } from "@lucide/svelte";
   import { onMount } from "svelte";
   import { api } from "./client";
   export let id: string;
@@ -11,6 +12,7 @@
   export let onStatus: (connected: boolean) => void = () => {};
   export let beforeConnect: () => Promise<unknown> = async () => {};
   let status: any;
+  $: loginPending = status?.flow?.status === "pending";
   let error = "";
   let value = "";
   let promptId = "";
@@ -187,149 +189,173 @@
   });
 </script>
 
-<div class="stack">
-  <p class="muted">
-    Connecting saves the current provider settings first. {mode === "ambient"
-      ? "Uses credentials configured on the server."
-      : status?.connected
-        ? "Credentials saved on the server."
-        : "Not connected."}
-  </p>
-  {#if mode === "oauth" && status?.connected}<p
-      class="connection-success"
-      role="status"
-      aria-live="polite"
-    >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg
-      >Account connected.
-    </p>{/if}
-  {#if mode !== "ambient"}
+<div class="auth-setup">
+  <div class="auth-summary">
+    {#if mode === "oauth" && status?.connected}
+      <p class="connection-success" role="status">
+        <CheckCircle2 size={16} />Account connected.
+      </p>
+      <p class="muted">Credentials saved on the server.</p>
+    {:else}
+      <p>
+        {mode === "ambient"
+          ? "Uses credentials configured on the server."
+          : status?.connected
+            ? "Credentials saved on the server."
+            : "Not connected."}
+      </p>
+    {/if}
+    {#if status?.expiresAt}
+      <p class="muted">Token refreshes automatically when needed.</p>
+    {/if}
+  </div>
+  {#if mode !== "ambient" && !loginPending}
     <div class="row">
-      <Button variant="outline"
-        type="button"
-        disabled={busy || status?.flow?.status === "pending"}
-        onclick={() => command("start")}
-        >{mode === "oauth"
-          ? "Connect account"
-          : "Guided credential setup"}</Button
-      ><Button variant="outline"
-        type="button"
+      <Button
+        variant={status?.connected ? "outline" : "default"}
         disabled={busy}
-        onclick={() => command("disconnect")}>Disconnect</Button
-      >
+        onclick={() => command("start")}
+      >{mode === "oauth" ? "Connect account" : "Guided credential setup"}</Button>
+      {#if status?.connected}
+        <Button variant="ghost" disabled={busy} onclick={() => command("disconnect")}>
+          Disconnect
+        </Button>
+      {/if}
     </div>
   {/if}
-  {#if status?.expiresAt}<p class="muted">
-      Token refreshes automatically when needed.
-    </p>{/if}
-  {#if status?.flow?.status === "pending"}
-    {#if mode === "oauth"}<p class="muted" role="status">
-        {popupBlocked
-          ? "The sign-in window could not be opened. Use the login link below to continue."
-          : "Complete sign-in in the opened window. Your connection updates automatically."}
-      </p>{/if}
-    {#each status.flow.events as event}
-      {#if event.type === "auth_url"}<a
-          href={safe(event.url)}
-          target="_blank"
-          rel="noreferrer">Open official login</a
-        >
-        {#if mode !== "oauth"}<p>{event.instructions ?? ""}</p>{/if}
-      {:else if event.type === "device_code"}<a
-          href={safe(event.verificationUri)}
-          target="_blank"
-          rel="noreferrer">Open device login</a
-        >
-        <p>Device code: <strong>{event.userCode}</strong></p>
-      {:else}<p>{event.message}</p>
-        {#each event.links ?? [] as link}<a
-            href={safe(link.url)}
+  {#if loginPending}
+    <div class="login-steps">
+      {#if mode === "oauth"}<p class="muted" role="status">
+          {popupBlocked
+            ? "The sign-in window could not be opened. Use the login link below to continue."
+            : "Complete sign-in in the opened window. Your connection updates automatically."}
+        </p>{/if}
+      {#each status.flow.events as event}
+        {#if event.type === "auth_url"}<a
+            href={safe(event.url)}
             target="_blank"
-            rel="noreferrer">{link.label ?? "Official instructions"}</a
-          >{/each}{/if}
-    {/each}
-    {#if status.flow.prompt && !browserMethod(status.flow.prompt)}
-      {#if status.flow.prompt.type === "manual_code" && mode === "oauth"}
-        <details>
-          <summary>Having trouble signing in?</summary>
-          <p class="muted">
-            If automatic sign-in cannot finish, paste the redirect URL from your
-            sign-in window.
-          </p>
-          <label
-            >{status.flow.prompt.message}<Input
-              type="password"
-              bind:value
-              autocomplete="off"
-              placeholder={status.flow.prompt.placeholder ?? ""}
-            /></label
+            rel="noreferrer">Open official login</a
           >
-          <Button variant="outline"
-            type="button"
-            disabled={busy}
-            onclick={() => command("answer")}>Submit redirect URL</Button
+          {#if mode !== "oauth"}<p>{event.instructions ?? ""}</p>{/if}
+        {:else if event.type === "device_code"}<a
+            href={safe(event.verificationUri)}
+            target="_blank"
+            rel="noreferrer">Open device login</a
           >
-          {#if service === "openai-codex"}<Button variant="outline"
-              type="button"
-              disabled={busy}
-              onclick={() => command("start", "device_code")}
-              >Use device code instead</Button
-            >{/if}
-        </details>
-      {:else}
-        <label
-          >{status.flow.prompt.message}
-          {#if status.flow.prompt.type === "select"}<NativeSelect class="w-full"
-              aria-label={status.flow.prompt.message}
-              bind:value
-              >{#each status.flow.prompt.options as option}<option
-                  value={option.id}>{option.label}</option
-                >{/each}</NativeSelect
+          <p>Device code: <strong>{event.userCode}</strong></p>
+        {:else}<p>{event.message}</p>
+          {#each event.links ?? [] as link}<a
+              href={safe(link.url)}
+              target="_blank"
+              rel="noreferrer">{link.label ?? "Official instructions"}</a
+            >{/each}{/if}
+      {/each}
+      {#if status.flow.prompt && !browserMethod(status.flow.prompt)}
+        {#if status.flow.prompt.type === "manual_code" && mode === "oauth"}
+          <details>
+            <summary>Having trouble signing in?</summary>
+            <p class="muted">
+              If automatic sign-in cannot finish, paste the redirect URL from your
+              sign-in window.
+            </p>
+            <label
+              >{status.flow.prompt.message}<Input
+                type="password"
+                bind:value
+                autocomplete="off"
+                placeholder={status.flow.prompt.placeholder ?? ""}
+              /></label
             >
-          {:else}<Input
-              type={status.flow.prompt.type === "secret" ||
-              status.flow.prompt.type === "manual_code"
-                ? "password"
-                : "text"}
-              bind:value
-              placeholder={status.flow.prompt.placeholder ?? ""}
-              autocomplete="off"
-            />{/if}
-        </label><Button variant="outline"
-          type="button"
-          disabled={busy}
-          onclick={() => command("answer")}>Continue login</Button
-        >
+            <div class="row">
+              <Button disabled={busy} onclick={() => command("answer")}>Submit redirect URL</Button>
+              {#if service === "openai-codex"}
+                <Button variant="outline" disabled={busy} onclick={() => command("start", "device_code")}>
+                  Use device code instead
+                </Button>
+              {/if}
+            </div>
+          </details>
+        {:else}
+          <label
+            >{status.flow.prompt.message}
+            {#if status.flow.prompt.type === "select"}<NativeSelect class="w-full"
+                aria-label={status.flow.prompt.message}
+                bind:value
+                >{#each status.flow.prompt.options as option}<option
+                    value={option.id}>{option.label}</option
+                  >{/each}</NativeSelect
+              >
+            {:else}<Input
+                type={status.flow.prompt.type === "secret" ||
+                status.flow.prompt.type === "manual_code"
+                  ? "password"
+                  : "text"}
+                bind:value
+                placeholder={status.flow.prompt.placeholder ?? ""}
+                autocomplete="off"
+              />{/if}
+          </label>
+          <div class="row">
+            <Button disabled={busy} onclick={() => command("answer")}>Continue login</Button>
+          </div>
+        {/if}
       {/if}
-    {/if}
-    <Button variant="outline" type="button" disabled={busy} onclick={() => command("cancel")}
-      >Cancel login</Button
-    >
+      <div class="row">
+        <Button variant="outline" disabled={busy} onclick={() => command("cancel")}>Cancel login</Button>
+      </div>
+    </div>
   {:else if status?.flow?.status === "failed" || status?.flow?.status === "cancelled"}<p
       role="status"
     >
       {status.flow.message ?? "Login cancelled."}
     </p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="auth-error" role="alert">{error}</p>{/if}
 </div>
 
 <style>
+  .auth-setup,
+  .auth-summary,
+  .login-steps {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .auth-summary {
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    background: var(--sidebar);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .auth-summary:has(.connection-success) {
+    background: color-mix(in srgb, var(--success) 8%, var(--surface));
+  }
+  .auth-setup p {
+    margin: 0;
+  }
   .connection-success {
     display: flex;
     align-items: center;
     gap: 8px;
-    background: transparent;
-    border: 0;
     color: var(--success);
-    padding: 8px 0;
-    border-radius: 8px;
+  }
+  .login-steps {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+  .login-steps summary {
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .login-steps details > :not(summary) {
+    margin-top: 10px;
+  }
+  .auth-error {
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    background: color-mix(in srgb, var(--destructive) 8%, var(--surface));
+    color: var(--destructive);
     font-size: 13px;
   }
 </style>
