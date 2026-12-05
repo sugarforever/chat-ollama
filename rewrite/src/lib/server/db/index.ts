@@ -15,12 +15,14 @@ export function openCatalogue(file: string) {
       config: string;
       created_at: string;
       ready: number;
+      title: string | null;
     }[];
     return rows.map((row) => ({
       id: row.id,
       config: JSON.parse(row.config) as ConversationConfig,
       createdAt: row.created_at,
       ready: Boolean(row.ready),
+      title: row.title ?? undefined,
     }));
   }
   return {
@@ -35,6 +37,7 @@ export function openCatalogue(file: string) {
             config: string;
             created_at: string;
             ready: number;
+            title: string | null;
           }
         | undefined;
       return row
@@ -43,6 +46,7 @@ export function openCatalogue(file: string) {
             config: JSON.parse(row.config) as ConversationConfig,
             createdAt: row.created_at,
             ready: Boolean(row.ready),
+            title: row.title ?? undefined,
           }
         : undefined;
     },
@@ -56,6 +60,10 @@ export function openCatalogue(file: string) {
         JSON.stringify(config),
         id,
       );
+    },
+    setTitle(id: string, title: string) {
+      db.prepare("UPDATE conversations SET title=? WHERE id=? AND title IS NULL")
+        .run(title, id);
     },
     ready(id: string) {
       db.prepare("UPDATE conversations SET ready=1 WHERE id=?").run(id);

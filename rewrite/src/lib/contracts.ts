@@ -22,6 +22,7 @@ export type QueuedMessage = {
   mode: "followUp" | "steer";
 };
 export type ConversationSnapshot = {
+  title?: string;
   queue?: QueuedMessage[];
   id: string;
   revision: string;
@@ -57,6 +58,7 @@ export type ConversationConfig = {
   workingDirectory?: string;
 };
 export type ConversationSummary = {
+  title?: string;
   id: string;
   config: ConversationConfig;
   createdAt: string;

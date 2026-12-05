@@ -129,6 +129,7 @@ export function createSessionManager(options: {
             ? () => options.loadSkillContext!(currentConfig())
             : undefined,
           workingDirectory: row.config.workingDirectory,
+          naming: { title: row.title, save: (title) => db.setTitle(id, title) },
           mcpServerIds: row.config.mcpServerIds,
           mcpConfigs,
           tools: [
@@ -245,7 +246,7 @@ export function createSessionManager(options: {
     async listConversations(): Promise<ConversationSummary[]> {
       return (await catalogue)
         .list()
-        .map(({ id, config, createdAt }) => ({ id, config, createdAt }));
+        .map(({ id, config, createdAt, title }) => ({ id, config, createdAt, title }));
     },
     async resume() {
       for (const row of (await catalogue).list()) {

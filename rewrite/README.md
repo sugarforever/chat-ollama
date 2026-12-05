@@ -63,6 +63,8 @@ readable. Restore the folder to send new messages in that conversation.
 Chat history and pi durable state are stored in
 `DATA_DIR/sessions/<conversation-id>.sqlite`. The
 `DATA_DIR/sessions/catalogue.sqlite` database records the chosen folder.
+The sidebar and chat header use a short title based on the first user message.
+Existing conversations receive a title from their saved history when reopened.
 
 The tools have the app process's filesystem, network, and process permissions
 (the `node` user in Docker). Native tools retain pi durable's interruption and

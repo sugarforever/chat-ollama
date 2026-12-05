@@ -60,6 +60,7 @@
     return md.renderer.render(tokens, md.options, {});
   }
   $: busy = snapshot?.status === "running" || snapshot?.status === "cancelling";
+  $: currentTitle = snapshot?.title ?? conversations.find((entry) => entry.id === current)?.title ?? "New conversation";
   $: turns = conversationTurns(snapshot?.entries.filter(e => e.content || e.kind === "tool") ?? [], busy);
   let disposed = false;
   function active(own: number, id: string) {
@@ -73,6 +74,8 @@
   ) {
     if (!active(own, id) || expectedStreamUpdates !== streamUpdates) return;
     snapshot = next;
+    if (next.title && conversations.some((entry) => entry.id === id && entry.title !== next.title))
+      conversations = conversations.map((entry) => entry.id === id ? { ...entry, title: next.title } : entry);
     void validateCitations();
   }
   async function readSnapshot(own: number, id: string) {
@@ -352,10 +355,8 @@
   />
   <main class="main">
     <header class="topbar">
-      <h1 class="top-title">
-        {current
-          ? `Conversation ${conversations.findIndex((c) => c.id === current) + 1}`
-          : "ChatOllama"}
+      <h1 class="top-title" title={current ? currentTitle : undefined}>
+        {current ? currentTitle : "ChatOllama"}
       </h1>
       {#if snapshot}{#key current}<ConversationSkills conversationId={current} busy={busy || !!snapshot.queue?.length} />{/key}{/if}
       {#if snapshot?.selection}
