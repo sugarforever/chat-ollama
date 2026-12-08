@@ -78,3 +78,5 @@ The app has no login, so the example binds it to your local computer.
 
 See the [application guide](rewrite/README.md) for provider authentication,
 configuration and Docker instructions.
+
+<!-- Orca Bots rehearsal #822 -->
