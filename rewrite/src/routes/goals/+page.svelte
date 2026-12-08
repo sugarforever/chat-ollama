@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CopyMarkdownButton from '$lib/components/goals/CopyMarkdownButton.svelte';
   import { onMount } from 'svelte';
   import { replaceState } from '$app/navigation';
   import Button from '$lib/components/ui/button/button.svelte';
@@ -165,7 +166,7 @@
         {/if}
         {#if goal.question && !deliverableHandlesQuestion}<section class="panel question"><h2>Your decision</h2><p>{goal.question}</p><form onsubmit={event => { event.preventDefault(); void command('answer', { text: answer }); }}><label for="goal-answer">Clarification</label><Textarea id="goal-answer" bind:value={answer} disabled={busy && pendingGoal === current} required rows={3} /><p class="muted">A reply supplies information. It does not grant tool access.</p><Button type="submit" disabled={busy || !answer.trim()}>Send answer</Button></form></section>{/if}
         <section class="panel"><h2>Deliveries and decisions</h2>{#each snapshot.activity.filter(a => ['result', 'question'].includes(a.kind)).slice().reverse() as item (item.id)}<p>{item.summary}<br /><small class="muted">{when(item.at)}</small></p>{:else}<p class="muted">Results and necessary decisions appear here. Routine work stays in activity.</p>{/each}</section>
-        <section class="panel"><h2>Saved results</h2>{#each snapshot.artifacts.slice().reverse() as artifact (artifact.id)}<article class="artifact"><div class="heading"><small>{#if artifact.deliverableId && deliverableTitles.has(artifact.deliverableId)}{deliverableTitles.get(artifact.deliverableId)} · {/if}{when(artifact.createdAt)}</small><a href={`/api/goals/${goal.id}/artifacts/${encodeURIComponent(artifact.id)}?download=1`}>Download Markdown</a></div><div class="markdown">{@html md.render(artifact.content)}</div></article>{:else}<p class="muted">No saved result yet. Generated work still needs acceptance.</p>{/each}</section>
+        <section class="panel"><h2>Saved results</h2>{#each snapshot.artifacts.slice().reverse() as artifact (artifact.id)}<article class="artifact"><div class="heading"><small>{#if artifact.deliverableId && deliverableTitles.has(artifact.deliverableId)}{deliverableTitles.get(artifact.deliverableId)} · {/if}{when(artifact.createdAt)}</small><div class="artifact-actions"><a href={`/api/goals/${goal.id}/artifacts/${encodeURIComponent(artifact.id)}?download=1`}>Download Markdown</a> <CopyMarkdownButton content={artifact.content} /></div></div><div class="markdown">{@html md.render(artifact.content)}</div></article>{:else}<p class="muted">No saved result yet. Generated work still needs acceptance.</p>{/each}</section>
         <section class="panel"><h2>Periods and acceptance</h2>{#each snapshot.occurrences.slice().reverse() as period (period.key)}<div class="period"><strong>{period.state}</strong><p>Started {when(period.startAt)} · expected delivery {when(period.dueAt)}</p><p class="muted">{period.evidence.length ? 'Saved result and independent verification recorded.' : 'Not accepted yet.'}</p>{#if period.evidence.length}<details><summary>Evidence references</summary><small>{period.evidence.join(' · ')}</small></details>{/if}</div>{:else}<p class="muted">No period admitted yet.</p>{/each}</section>
         <section class="panel"><h2>Activity and retrospect</h2><p class="muted">Latest 50 records. Earlier records and results stay in durable storage.</p>{#each snapshot.activity.slice().reverse() as item (item.id)}<div class="activity"><small>{item.kind} · {when(item.at)}</small><p>{item.summary}</p>{#if item.evidence.length}<details><summary>Evidence references</summary><small class="muted">{item.evidence.join(' · ')}</small></details>{/if}</div>{/each}</section>
       {:else}<section class="panel empty"><Target size={36} /><h2>Work toward an outcome</h2><p>Create a Goal or select one to see its agreement, saved results and next review.</p></section>{/if}
@@ -174,6 +175,12 @@
 </main>
 
 <style>
+  .artifact-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
   .goal-workbench {
     max-width:1280px;
     margin:auto;

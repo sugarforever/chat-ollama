@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CopyMarkdownButton from '$lib/components/goals/CopyMarkdownButton.svelte';
   import Button from '$lib/components/ui/button/button.svelte';
   import Textarea from '$lib/components/ui/textarea/textarea.svelte';
   import type { Artifact, Deliverable, Goal } from '$lib/goals/contracts';
@@ -133,7 +134,7 @@
             <div class="deliverable-artifact" data-testid={`deliverable-artifact-${item.id}`} data-artifact-id={artifact.id}>
               <div class="heading artifact-heading">
                 <small>Saved {formatTime(artifact.createdAt)}</small>
-                <a href={`/api/goals/${goal.id}/artifacts/${encodeURIComponent(artifact.id)}?download=1`}>Download Markdown</a>
+                <div class="artifact-actions"><a href={`/api/goals/${goal.id}/artifacts/${encodeURIComponent(artifact.id)}?download=1`}>Download Markdown</a> <CopyMarkdownButton content={artifact.content} /></div>
               </div>
               <div class="markdown">{@html renderMarkdown(artifact.content)}</div>
             </div>
@@ -152,6 +153,12 @@
 </section>
 
 <style>
+  .artifact-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
   .deliverables-panel {
     border: 1px solid var(--border);
     border-radius: 12px;
