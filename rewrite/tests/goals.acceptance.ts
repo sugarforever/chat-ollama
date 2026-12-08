@@ -1,10 +1,23 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { goalApp } from './fixtures/goal-app';
 import { goalModel } from './fixtures/goal-model';
 import { mkdir } from 'node:fs/promises';
 let app: Awaited<ReturnType<typeof goalApp>>, model: Awaited<ReturnType<typeof goalModel>>;
 test.beforeAll(async () => { model = await goalModel(); app = await goalApp(model.endpoint.baseUrl); });
 test.afterAll(async () => { await app?.close(); await model?.close(); });
+async function expectCopiedMarkdown(page: Page, artifact: Locator, content: string) {
+  const download = artifact.getByRole('link', { name: 'Download Markdown', exact: true });
+  const href = await download.getAttribute('href');
+  expect(href).toBeTruthy();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copy = download.locator('..').getByRole('button');
+  await expect(copy).toHaveText('Copy Markdown');
+  await copy.click();
+  await expect(copy).toHaveText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(content);
+  await expect(download).toHaveAttribute('href', href!);
+  await expect(copy).toHaveText('Copy Markdown');
+}
 test('natural-language Goal delivers readable verified work and a separately paused Goal stays paused', async ({ page }) => {
   await page.goto(app.origin + '/goals');
   await page.getByLabel('What result do you want?').fill('Write an introduction from these facts: background is a goal-driven assistant; uses are durable text work.');
@@ -13,7 +26,26 @@ test('natural-language Goal delivers readable verified work and a separately pau
   await expect(page.getByTestId('goal-lifecycle')).toHaveText('completed');
   await expect(page.getByRole('heading', { name: 'Introduction', exact: true })).toBeVisible();
   await expect(page.getByText('Verified result is ready', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Download Markdown' })).toBeVisible();
+  const savedArtifact = page.locator('article.artifact');
+  const goalId = new URL(page.url()).searchParams.get('goal')!;
+  const snapshot = await (await app.request(`/api/goals/${goalId}`)).json();
+  expect(snapshot.artifacts).toHaveLength(1);
+  await expectCopiedMarkdown(page, savedArtifact, snapshot.artifacts[0].content);
+
+  const pageErrors: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('Clipboard denied'); };
+  });
+  const download = savedArtifact.getByRole('link', { name: 'Download Markdown' });
+  const href = await download.getAttribute('href');
+  const copy = savedArtifact.getByRole('button');
+  await expect(copy).toHaveText('Copy Markdown');
+  await copy.click();
+  await expect(copy).toHaveText('Copy failed');
+  await expect(copy).toHaveText('Copy Markdown');
+  await expect(download).toHaveAttribute('href', href!);
+  expect(pageErrors).toEqual([]);
   await mkdir('test-results', { recursive: true });
   await page.screenshot({ path: 'test-results/goals-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -114,6 +146,9 @@ test('multi-deliverable Goal accepts ready items first, asks only for blocked it
 
     const goalId = new URL(page.url()).searchParams.get('goal')!;
     const beforeSnapshot = await (await deliverableApp.request(`/api/goals/${goalId}`)).json();
+    const releaseArtifact = beforeSnapshot.artifacts.find((a: any) => a.id === releaseArtifactIdBefore);
+    expect(releaseArtifact).toBeTruthy();
+    await expectCopiedMarkdown(page, releaseArtifactEl, releaseArtifact.content);
     const beforeResults = beforeSnapshot.activity.filter((a: any) => a.kind === 'result');
     expect(beforeResults).toHaveLength(2);
 
