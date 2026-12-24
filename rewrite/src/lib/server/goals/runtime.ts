@@ -324,7 +324,7 @@ export async function openGoalRuntime(options: {
           await runtime.commit(async tx => {
             const current = await tx.doc(Goals, task.input.id, null);
             if (!valid(current.goal, task.input.generation)) { await release(tx, task.input.id, task.id); return done(); }
-            const submissionId = await conversation.submit(tx, { type: 'input', requestId: `${task.id}:${conversationId}:${purpose}`, content: prompt });
+            const submissionId = await conversation.admit(tx, { type: 'input', requestId: `${task.id}:${conversationId}:${purpose}`, content: prompt });
             return { status: 'running', checkpoint: { phase: 'answer', purpose, conversationId, submissionId } };
           }, ctx);
         } catch (error) {

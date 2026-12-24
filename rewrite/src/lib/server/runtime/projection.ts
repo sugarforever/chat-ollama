@@ -60,13 +60,14 @@ export function projectState(raw: ProjectionInput): ConversationSnapshot {
   for (const tool of [...(raw.live?.tools ?? []), ...(raw.live?.nestedTools ?? [])]) {
     let call = calls.get(tool.callId);
     if (call?.toolStatus === 'done') continue;
+    const toolStatus = tool.status === 'sleeping' || tool.status === 'waiting' ? 'running' : tool.status;
     if (!call) {
-      call = { id: `tool:${tool.callId}`, kind: 'tool', toolName: tool.name, content: '', toolStatus: tool.status };
+      call = { id: `tool:${tool.callId}`, kind: 'tool', toolName: tool.name, content: '', toolStatus: toolStatus };
       if ('arguments' in tool) call.toolArguments = tool.arguments;
       entries.push(call);
     }
     call.content = tool.output ?? '';
-    call.toolStatus = tool.status;
+    call.toolStatus = toolStatus;
   }
   const lastUser = entries.findLastIndex(entry => entry.kind === 'user');
   const uncertain = entries.slice(lastUser + 1).some(entry => entry.uncertain);

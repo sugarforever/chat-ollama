@@ -216,7 +216,7 @@ export async function openAgentSession(
         cwd: toolOptions.workingDirectory,
       },
     });
-    abortUncertainRun = () => root.abort(context);
+    abortUncertainRun = async () => { await root.abort(context); };
     const naming = toolOptions.naming;
     let title = naming?.title;
     function nameFrom(entry: EntryRecord) {
@@ -459,7 +459,7 @@ export async function openAgentSession(
           try {
             return await root.commit(async tx => {
               const receipts = await tx.doc(InputReceipts, root.id);
-              const submissionId = await root.submit(tx,
+              const submissionId = await root.admit(tx,
                 { type: "input", requestId, content, whenBusy: "followUp" });
               receipts.hashes[fingerprint(requestId)] = fingerprint(content);
               return { id: String(submissionId) };
