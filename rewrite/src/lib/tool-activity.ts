@@ -12,7 +12,7 @@ export type ConversationTurn = {
 export function conversationTurns(entries: PublicEntry[], busy: boolean): ConversationTurn[] {
   const turns: ConversationTurn[] = [];
   for (const entry of entries) {
-    if (entry.kind === 'user' || !turns.length)
+    if (entry.kind === 'user' || entry.quietCount || !turns.length)
       turns.push({id: `turn:${entry.id}`, ...(entry.kind === 'user' ? {user: entry} : {}), activity: [], active: false});
     if (entry.kind !== 'user') turns.at(-1)!.activity.push(entry);
   }
@@ -44,5 +44,6 @@ export function toolLabel(entry: PublicEntry) {
   const detail = name === 'bash' ? input?.command : input?.path ?? input?.query;
   const verb = entry.toolError ? 'Failed' : running ? 'Running' : name === 'read' ? 'Read' : name === 'write' ? 'Wrote' : name === 'edit' ? 'Edited' : 'Ran';
   const target = ['bash', 'read', 'write', 'edit'].includes(name) && typeof detail === 'string' ? detail : `${name}${typeof detail === 'string' ? ` · ${detail}` : ''}`;
+  if (entry.toolStatus === 'waiting') return name === 'ask_user' ? 'Waiting for your answer' : `Waiting for approval · ${target}`;
   return `${verb} ${target}`;
 }

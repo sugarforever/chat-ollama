@@ -56,7 +56,7 @@ test.each(["default", "chosen"])("native coding tools use the %s working directo
   const session = await manager.openSession(id);
   await session.submit("native-1", "Write, edit, read, and cat note.txt");
   await expect.poll(() => requests.length).toBeGreaterThan(0);
-  expect((requests[0].tools ?? []).map((tool: any) => tool.function.name).sort()).toEqual(["bash", "edit", "read", "write"]);
+  expect((requests[0].tools ?? []).map((tool: any) => tool.function.name).sort()).toEqual(["ask_user", "bash", "cancel_schedule", "edit", "list_schedules", "read", "schedule", "set_goal", "update_goal", "write"]);
   await expect.poll(async () => (await session.snapshot()).status).toBe("idle");
   const results = requests.at(-1).messages.filter((message: any) => message.role === "tool");
   expect(results).toHaveLength(4);
@@ -74,7 +74,7 @@ test.each(["default", "chosen"])("native coding tools use the %s working directo
   await (await manager.getSession(id)).submit("native-2", "Continue");
   await expect.poll(() => requests.length).toBe(7);
   await expect.poll(async () => (await (await manager.getSession(id)).snapshot()).status).toBe("idle");
-  expect(requests.at(-1).tools.map((tool: any) => tool.function.name).sort()).toEqual(["bash", "edit", "read", "write"]);
+  expect(requests.at(-1).tools.map((tool: any) => tool.function.name).sort()).toEqual(["ask_user", "bash", "cancel_schedule", "edit", "list_schedules", "read", "schedule", "set_goal", "update_goal", "write"]);
   const rebootResult = requests.at(-1).messages.findLast((message: any) => message.role === "tool");
   expect(rebootResult.content).toContain(await realpath(workdir));
   expect(rebootResult.content).toContain("after");

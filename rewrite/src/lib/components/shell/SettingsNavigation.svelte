@@ -5,13 +5,14 @@
     Binary,
     Library,
     Plug,
-    BookOpen,
+    BookOpen, Target,
   } from "@lucide/svelte";
   let { active }: { active: string } = $props();
   const items = [
     { id: "providers", name: "Providers", icon: Cpu },
     { id: "embeddings", name: "Embeddings", icon: Binary },
     { id: "knowledge", name: "Knowledge", icon: Library },
+    { id: "goals", name: "Goals", icon: Target },
     { id: "skills", name: "Skills", icon: BookOpen },
     { id: "tools", name: "MCP servers", icon: Plug },
   ];

@@ -9,6 +9,7 @@
   import type { ConversationSummary } from "$lib/contracts";
 
   let {
+    goals, notices, ongoal, onnewgoal,
     conversations,
     current,
     onselect,
@@ -16,6 +17,10 @@
     oncreatefolder,
     creating = false,
   }: {
+    notices: Record<string,string>;
+    goals: import("$lib/persistent-goals").GoalSummary[];
+    ongoal: (conversation:string,goal:string)=>void;
+    onnewgoal: ()=>void;
     conversations: ConversationSummary[];
     current: string;
     onselect: (id: string) => void;
@@ -27,6 +32,7 @@
   let folderDialog = $state(false);
   let folderTrigger: HTMLElement | null = null;
   const collapsed = new SvelteSet<string | undefined>();
+  const flagged = $derived(new Set(goals.filter(g => g.attention).map(g => g.conversationId)));
   const groups = $derived.by(() => {
     const byDirectory = new Map<string | undefined, ConversationSummary[]>();
     for (const conversation of conversations) {
@@ -87,6 +93,19 @@
     </div>
   </div>
   <nav aria-label="Conversations" class="conversation-list">
+    <div class="folder-heading goal-heading">
+      <Target size={15}/><strong>Goals</strong>
+      <Button variant="ghost" size="icon" aria-label="New goal" title="New goal" disabled={creating} onclick={()=>{open=false;onnewgoal();}}><Plus size={16}/></Button>
+    </div>
+    {#each goals as goal (goal.id)}
+      <a class="goal-link" class:active={goal.conversationId===current} href={"/?conversation="+goal.conversationId+"&goal="+goal.id}
+        onclick={(event)=>{if(event.metaKey||event.ctrlKey||event.shiftKey)return; event.preventDefault();open=false;ongoal(goal.conversationId,goal.id);}}>
+        <span class="truncate">{goal.title}
+          {#if goal.nextCheck}<time datetime={new Date(goal.nextCheck).toISOString()}>{new Date(goal.nextCheck).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</time>{/if}
+        </span>
+        <small class:attention={goal.attention!==null}>{goal.attention || goal.status}</small>
+      </a>
+    {/each}
     {#each groups as [path, entries] (path)}
       {@const name = folderName(path)}
       {@const expanded = !collapsed.has(path)}
@@ -144,6 +163,7 @@
               }}
             >
               <span class="truncate">{conversation.title ?? "New conversation"}</span>
+              {#if notices[conversation.id] && !flagged.has(conversation.id)}<small class="chat-notice">{notices[conversation.id]}</small>{/if}
             </a>
           {/each}
         {/if}
@@ -151,7 +171,7 @@
     {:else}<p class="muted">No conversations yet</p>{/each}
   </nav>
   <div class="sidebar-footer">
-    <a href="/goals"><Target size={18} />Goals</a>
+
     <a href="/settings"><Settings size={18} />Settings</a>
   </div>
 {/snippet}
@@ -185,6 +205,13 @@
 <WorkingDirectoryDialog bind:open={folderDialog} oncreate={oncreatefolder} restoreFocus={() => folderTrigger?.focus()} />
 
 <style>
+  .goal-heading{padding-left:8px;gap:6px}
+  .goal-heading strong{flex:1}
+  .goal-link time{display:block;color:var(--muted);font-size:11px}
+  .chat-notice{margin-left:auto;color:var(--accent);font-weight:600}
+  .goal-link{gap:6px;justify-content:space-between}
+  .goal-link small{border-radius:1em;padding:2px 6px;background:var(--inset);color:var(--muted)}
+  .goal-link .attention{color:var(--warning);background:#fff0d6}
   .heading-actions { display: flex; align-items: center; }
   .folder-group + .folder-group { margin-top: 8px; }
   .folder-heading {

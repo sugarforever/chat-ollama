@@ -87,6 +87,7 @@ test("English and Chinese semantic search, stable citations, PDF page refs, isol
     {} as any,
     {} as any,
   );
+  if (!("output" in result)) throw Error("Knowledge lookup unexpectedly parked");
   expect(
     JSON.parse((result.output![0] as { type: "text"; text: string }).text)[0]
       .documentId,

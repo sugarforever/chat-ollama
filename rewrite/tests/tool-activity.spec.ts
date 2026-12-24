@@ -54,3 +54,8 @@ test('worked duration uses stored timestamps and a plain streamed answer stays o
   expect(streamed.activity).toEqual([]);
   expect(streamed.answer).toEqual(partial);
 });
+
+test('parked commands and questions show what is waiting', () => {
+  expect(toolLabel({ ...second, toolStatus: 'waiting' })).toBe('Waiting for approval · printf second');
+  expect(toolLabel({ ...second, toolName: 'ask_user', toolStatus: 'waiting' })).toBe('Waiting for your answer');
+});

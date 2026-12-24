@@ -6,10 +6,55 @@ export function projectState(raw: ProjectionInput): ConversationSnapshot {
   const entries: PublicEntry[] = [];
   // Scope identities to the assistant entry: providers may reuse call IDs in later rounds.
   const calls = new Map<string, PublicEntry>();
+  let source: PublicEntry['source'];
+  // The after-run entry owns the summary. Only inspect the bounded watch,
+  // even when a conversation has accumulated months of hourly checks.
+  type QuietCheck = { first: number; last: number; count: number; at: number; tools: string[] };
+  const ranges = raw.entries.filter(e => e.kind === 'app.quiet').map(e => e.data as QuietCheck);
+  let range = 0;
   for (const entry of raw.entries) {
+    while (range < ranges.length && ranges[range].last < entry.id) range++;
+    if (range < ranges.length && entry.id >= ranges[range].first) continue;
+    if (entry.kind === 'app.quiet') {
+      const { first, count, at, tools } = ranges[range - 1];
+      const previous = entries.at(-1);
+      if (previous?.quietCount && count > 1) {
+        previous.quietCount = count;
+        previous.checks?.push({ at, tools });
+      } else
+        entries.push({
+          id: 'quiet:' + first,
+          kind: 'assistant',
+          content: '',
+          quietCount: count,
+          checks: [{ at, tools }],
+        });
+      source = undefined;
+      continue;
+    }
+    if (entry.kind === 'app.v1-import') {
+      entries.push({
+        id: String(entry.id),
+        kind: 'assistant',
+        content: String(entry.data),
+      });
+      continue;
+    }
+    if (entry.kind === 'app.heartbeat') source = 'heartbeat';
+    if (entry.kind === 'app.scheduled') source = 'scheduled';
+    if (entry.kind === 'pi.user') source = undefined;
+    if (entry.kind === 'app.heartbeat' || entry.kind === 'app.scheduled') {
+      entries.push({
+        id: String(entry.id),
+        kind: 'user',
+        source,
+        content: source === 'heartbeat' ? 'Goal check' : 'Scheduled task',
+      });
+      continue;
+    }
     const kind = entry.kind === 'pi.user' ? 'user' : entry.kind === 'pi.assistant' ? 'assistant' : entry.kind === 'pi.tool-result' ? 'tool' : undefined;
     if (!kind) continue;
-    const content = (entry.model ?? []).map(message => typeof message.content === 'string' ? message.content : message.content.map(part => 'text' in part ? part.text : '').join('')).join('');
+    let content = (entry.model ?? []).map(message => typeof message.content === 'string' ? message.content : message.content.map(part => 'text' in part ? part.text : '').join('')).join('');
     if (kind === 'tool') {
       const message = entry.model?.find(message => message.role === 'toolResult');
       const callId = message?.role === 'toolResult' ? message.toolCallId : undefined;
@@ -32,7 +77,8 @@ export function projectState(raw: ProjectionInput): ConversationSnapshot {
       continue;
     }
     const timestamp = entry.model?.find(message => 'timestamp' in message)?.timestamp;
-    if (content || kind === 'user') entries.push({ id: String(entry.id), kind, content, ...(typeof timestamp === 'number' ? { timestamp } : {}) });
+    if (source === 'heartbeat') content = content.replaceAll('[quiet]', '').trim();
+    if (content || kind === 'user') entries.push({ ...(source ? {source} : {}), id: String(entry.id), kind, content, ...(typeof timestamp === 'number' ? { timestamp } : {}) });
     if (kind === 'assistant') {
       for (const message of entry.model ?? []) {
         if (message.role !== 'assistant') continue;
@@ -55,18 +101,19 @@ export function projectState(raw: ProjectionInput): ConversationSnapshot {
   const partial = raw.live?.generation?.message;
   if (partial) {
     const content = partial.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('');
-    if (content) entries.push({ id: `assistant:${raw.live?.run?.taskId}`, kind: 'assistant', content, partial: true });
+    if (content && !(source === 'heartbeat' && '[quiet]'.startsWith(content.trim()))) entries.push({ id: `assistant:${raw.live?.run?.taskId}`, kind: 'assistant', content, partial: true });
   }
   for (const tool of [...(raw.live?.tools ?? []), ...(raw.live?.nestedTools ?? [])]) {
     let call = calls.get(tool.callId);
     if (call?.toolStatus === 'done') continue;
+    const toolStatus = tool.status === 'sleeping' ? 'waiting' : tool.status;
     if (!call) {
-      call = { id: `tool:${tool.callId}`, kind: 'tool', toolName: tool.name, content: '', toolStatus: tool.status };
+      call = { id: `tool:${tool.callId}`, kind: 'tool', toolName: tool.name, content: '', toolStatus };
       if ('arguments' in tool) call.toolArguments = tool.arguments;
       entries.push(call);
     }
     call.content = tool.output ?? '';
-    call.toolStatus = tool.status;
+    call.toolStatus = toolStatus;
   }
   const lastUser = entries.findLastIndex(entry => entry.kind === 'user');
   const uncertain = entries.slice(lastUser + 1).some(entry => entry.uncertain);

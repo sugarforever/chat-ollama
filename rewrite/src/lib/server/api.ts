@@ -3,13 +3,11 @@ import { ApiError } from "./errors";
 import type { ConversationConfig } from "../contracts";
 
 const publicErrors: Record<string, [number, string]> = {
+  GOAL_LIMIT:[429,"Goal limit reached"],
   GOAL_NOT_FOUND: [404, "Goal or result not found"],
   GOAL_CONFLICT: [409, "Goal changed; refresh before trying again"],
-  GOAL_TERMINAL: [409, "This Goal has ended"],
-  GOAL_LIMIT: [429, "Goal storage limit reached"],
-  DELIVERABLE_NOT_FOUND: [404, "Deliverable not found"],
-  DELIVERABLE_REQUIRED: [409, "Choose the deliverable for this answer; use Edit agreement for overall changes"],
-  DELIVERABLE_COMPLETED: [409, "This deliverable is already completed"],
+  QUESTION_CLOSED: [409, "This question is no longer waiting for an answer"],
+  APPROVAL_CLOSED: [409, "This approval is no longer pending"],
   INVALID_SKILL: [400, "No valid skills found, or invalid skill files. Each skill needs SKILL.md with name and description frontmatter; paths must be relative and unique."],
   SKILL_URL: [400, "Enter a public HTTPS GitHub repository or tree/folder URL without credentials, query or fragment."],
   SKILL_LIMIT: [413, "Skill resource limit exceeded: 1,000 files, 100 skills, 20 MiB total, 5 MiB per file and 128 KiB per SKILL.md."],
@@ -90,6 +88,12 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
     /* Invalid JSON uses the same public validation error. */
   }
   throw new ApiError(400, "INVALID_INPUT", "Expected a JSON object");
+}
+
+export async function validatedBody<T>(request: Request, schema: import("zod").ZodType<T>) {
+  const result = schema.safeParse(await body(request));
+  if (!result.success) throw new ApiError(400, "INVALID_INPUT", "Invalid input");
+  return result.data;
 }
 
 export function config(value: Record<string, unknown>): ConversationConfig {
