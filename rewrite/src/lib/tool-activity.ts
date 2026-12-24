@@ -44,5 +44,6 @@ export function toolLabel(entry: PublicEntry) {
   const detail = name === 'bash' ? input?.command : input?.path ?? input?.query;
   const verb = entry.toolError ? 'Failed' : running ? 'Running' : name === 'read' ? 'Read' : name === 'write' ? 'Wrote' : name === 'edit' ? 'Edited' : 'Ran';
   const target = ['bash', 'read', 'write', 'edit'].includes(name) && typeof detail === 'string' ? detail : `${name}${typeof detail === 'string' ? ` · ${detail}` : ''}`;
+  if (entry.toolStatus === 'waiting') return name === 'ask_user' ? 'Waiting for your answer' : `Waiting for approval · ${target}`;
   return `${verb} ${target}`;
 }

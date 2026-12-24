@@ -16,7 +16,7 @@ export type PublicEntry = {
   toolArguments?: Record<string, unknown>;
   toolError?: boolean;
   uncertain?: boolean;
-  toolStatus?: "pending" | "running" | "done";
+  toolStatus?: "pending" | "running" | "waiting" | "done";
   partial?: boolean;
   timestamp?: number;
 };

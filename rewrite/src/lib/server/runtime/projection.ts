@@ -106,7 +106,7 @@ export function projectState(raw: ProjectionInput): ConversationSnapshot {
   for (const tool of [...(raw.live?.tools ?? []), ...(raw.live?.nestedTools ?? [])]) {
     let call = calls.get(tool.callId);
     if (call?.toolStatus === 'done') continue;
-    const toolStatus = tool.status === 'sleeping' || tool.status === 'waiting' ? 'running' : tool.status;
+    const toolStatus = tool.status === 'sleeping' ? 'waiting' : tool.status;
     if (!call) {
       call = { id: `tool:${tool.callId}`, kind: 'tool', toolName: tool.name, content: '', toolStatus };
       if ('arguments' in tool) call.toolArguments = tool.arguments;
