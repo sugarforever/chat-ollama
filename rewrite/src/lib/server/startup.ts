@@ -1,5 +1,5 @@
 import { closeOwners } from "./lifecycle";
-import { openGoalRuntime } from "./goals/runtime";
+import { importGoals } from "./persistent-goals/import";
 import { skillStore } from "./skills/store";
 import { knowledge } from "./knowledge";
 import { loadMcpServers } from "./mcp/config";
@@ -25,16 +25,14 @@ async function start() {
         ? [sources.createKnowledgeTool(config.knowledgeBaseIds)]
         : [],
   });
-  let goals;
   try {
     await manager.resume();
-    goals = await openGoalRuntime({ file: resolve(process.env.DATA_DIR || "data", "goals.sqlite"), resolveEndpoint: resolveChatEndpoint });
+    await importGoals(resolve(process.env.DATA_DIR || "data"), manager);
   } catch (error) { await closeOwners([() => manager.close(), () => sources.close()]).catch(() => {}); throw error; }
   return {
-    goals,
     ...manager,
     async close() {
-      await closeOwners([() => goals.close(), () => manager.close(), () => sources.close()]);
+      await closeOwners([() => manager.close(), () => sources.close()]);
     },
   };
 }

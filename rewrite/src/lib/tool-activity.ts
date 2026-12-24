@@ -12,7 +12,7 @@ export type ConversationTurn = {
 export function conversationTurns(entries: PublicEntry[], busy: boolean): ConversationTurn[] {
   const turns: ConversationTurn[] = [];
   for (const entry of entries) {
-    if (entry.kind === 'user' || !turns.length)
+    if (entry.kind === 'user' || entry.quietCount || !turns.length)
       turns.push({id: `turn:${entry.id}`, ...(entry.kind === 'user' ? {user: entry} : {}), activity: [], active: false});
     if (entry.kind !== 'user') turns.at(-1)!.activity.push(entry);
   }

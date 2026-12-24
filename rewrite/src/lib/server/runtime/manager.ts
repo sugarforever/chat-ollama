@@ -116,6 +116,7 @@ export function createSessionManager(options: {
             }
           : undefined,
         {
+          goalCatalogue: db.goals,
           selection: options.resolveEndpoint
             ? () => {
                 const config = currentConfig();
@@ -199,7 +200,9 @@ export function createSessionManager(options: {
       validateConversationId(id);
       if (
         !Array.isArray(excludedSkillIds) || excludedSkillIds.length > 1000 ||
-        !excludedSkillIds.every(value => typeof value === "string" &&
+        !excludedSkillIds.every(
+          (value) =>
+            typeof value === "string" &&
           /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value))
       ) throw new ApiError(400, "INVALID_INPUT", "Invalid skill exclusions");
       const db = await catalogue;
@@ -211,7 +214,7 @@ export function createSessionManager(options: {
         if (["running", "cancelling"].includes(snapshot.status) || snapshot.queue?.length)
           throw new ApiError(409, "BUSY", "Wait for the current run and queued messages");
       }
-      const excluded = [...new Set(excludedSkillIds.map(value => value.toLowerCase()))] as string[];
+      const excluded = [...new Set(excludedSkillIds.map((value) => value.toLowerCase()))] as string[];
       db.configure(id, { ...db.get(id)!.config, excludedSkillIds: excluded });
       return excluded;
     },
@@ -248,11 +251,42 @@ export function createSessionManager(options: {
         .list()
         .map(({ id, config, createdAt, title }) => ({ id, config, createdAt, title }));
     },
+    async importGoal(
+      goal: import("../../persistent-goals").Goal,
+      history: string,
+      config: ConversationConfig,
+    ) {
+      const db = await catalogue;
+      const id = goal.conversationId;
+      validateConversationId(id);
+      if (!db.get(id)) db.insert(id, config);
+      db.setTitle(id, goal.title);
+      await (await openSession(id)).importGoal(goal, history);
+    },
+    async goalSidebar() {
+      const { goals } = await catalogue;
+      return { goals: goals.list(), activity: goals.activity() };
+    },
+    async listGoals() {
+      return (await catalogue).goals.list();
+    },
+    async goalCommand(id: string, command: import("../../persistent-goals").GoalCommand) {
+      const owner = (await catalogue).goals.owner(id);
+      if (!owner) throw new ApiError(404, "GOAL_NOT_FOUND", "Goal not found");
+      return (await openSession(owner)).command(id, command);
+    },
+    async unattendedLimit() {
+      return (await catalogue).goals.limit();
+    },
+    async setUnattendedLimit(limit: number) {
+      (await catalogue).goals.setLimit(limit);
+    },
     async resume() {
       for (const row of (await catalogue).list()) {
         try {
           await openSession(row.id);
         } catch (error) {
+          (await catalogue).goals.failure(row.id);
           // A server unavailable during initial discovery must not make settings
           // inaccessible. Opening that conversation still returns its actionable error.
           if (!(error instanceof ApiError && error.code === "MCP_CONNECTION"))

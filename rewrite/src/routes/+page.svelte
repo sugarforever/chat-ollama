@@ -1,4 +1,7 @@
 <script lang="ts">
+  import GoalCard from "$lib/components/goals/GoalCard.svelte";
+  import Decisions from "$lib/components/goals/Decisions.svelte";
+  import type {GoalSummary} from "$lib/persistent-goals";
   import ConversationTurn from "$lib/components/ConversationTurn.svelte";
   import { conversationTurns } from "$lib/tool-activity";
   import ChatNavigation from "$lib/components/shell/ChatNavigation.svelte";
@@ -13,6 +16,37 @@
   import MarkdownIt from "markdown-it";
   import { api } from "$lib/client";
   import type { ConversationSnapshot, ConversationSummary } from "$lib/contracts";
+  let goals:GoalSummary[]=[];
+  let notices:Record<string,string>={};
+  let selectedGoal="";
+  let goalVersion="";
+  let goalRead=0;
+  async function reloadGoals(){
+    const read=++goalRead;
+    try{
+      const {goals:list,activity}=await api("/api/goals?sidebar");
+      if(disposed||read!==goalRead)return;
+      goals=list;
+      const next:Record<string,string>={};
+      for(const id of Object.keys(activity)){
+        const {attention,lastReport}=activity[id];
+        const key="goal-report:"+id;
+        if(lastReport && id===current && !document.hidden) localStorage.setItem(key,String(lastReport));
+        if(attention)next[id]=attention;
+        else if(lastReport && localStorage.getItem(key)!==String(lastReport))next[id]="New";
+      }
+      notices=next;
+    }catch(e){if(!disposed)error=(e as Error).message;}
+  }
+  async function newGoal(){
+    try{
+      if(await createConversation()){
+        draft="/goal ";
+        await tick();
+        document.getElementById("message")?.focus();
+      }
+    }catch(e){error=(e as Error).message;}
+  }
   let conversations: ConversationSummary[] = [];
   let catalog: { id: string; models: { id: string; name: string }[] }[] = [];
   let providers: import("$lib/contracts").PublicProvider[] = [];
@@ -59,9 +93,10 @@
     }
     return md.renderer.render(tokens, md.options, {});
   }
+  $: answering = snapshot?.pending?.some(p => p.kind === "question");
   $: busy = snapshot?.status === "running" || snapshot?.status === "cancelling";
   $: currentTitle = snapshot?.title ?? conversations.find((entry) => entry.id === current)?.title ?? "New conversation";
-  $: turns = conversationTurns(snapshot?.entries.filter(e => e.content || e.kind === "tool") ?? [], busy);
+  $: turns = conversationTurns(snapshot?.entries.filter(e => e.content || e.kind === "tool" || e.quietCount) ?? [], busy);
   let disposed = false;
   function active(own: number, id: string) {
     return !disposed && own === generation && id === current;
@@ -74,6 +109,8 @@
   ) {
     if (!active(own, id) || expectedStreamUpdates !== streamUpdates) return;
     snapshot = next;
+    const version=JSON.stringify([id,next.goals?.map(g=>[g.id,g.revision]),next.pending?.map(p=>p.taskId),next.goalError]);
+    if(version!==goalVersion){goalVersion=version;void reloadGoals();}
     if (next.title && conversations.some((entry) => entry.id === id && entry.title !== next.title))
       conversations = conversations.map((entry) => entry.id === id ? { ...entry, title: next.title } : entry);
     void validateCitations();
@@ -91,6 +128,7 @@
   async function open(
     id: string,
     navigation: "push" | "replace" | "none" = "push",
+    goalId="",
   ) {
     if (disposed) return;
     const own = ++generation;
@@ -102,9 +140,10 @@
     }
     const changed = current !== id;
     current = id;
-    const url = `/?conversation=${encodeURIComponent(id)}`;
+    selectedGoal=goalId;
+    const url = `/?conversation=${encodeURIComponent(id)}`+(goalId?"&goal="+encodeURIComponent(goalId):"");
     if (navigation === "replace") replaceState(url, {});
-    else if (navigation === "push" && changed) pushState(url, {});
+    else if (navigation === "push" && (changed || goalId)) pushState(url, {});
     connection = "Connecting";
     try {
       await readSnapshot(own, id);
@@ -220,6 +259,7 @@
     try {
       await api(`/api/conversations/${id}/messages`, {
         content,
+        timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
         requestId: crypto.randomUUID(),
       });
       if (!active(own, id)) return;
@@ -287,7 +327,7 @@
     };
     const navigateHistory = () => {
       const selected = new URLSearchParams(location.search).get("conversation");
-      if (selected && selected !== current) void open(selected, "none");
+      if (selected) void open(selected, "none",new URLSearchParams(location.search).get("goal")??"");
       else if (!selected) {
         generation++;
         stream?.close();
@@ -314,7 +354,7 @@
           await open(
             conversations.find((c) => c.id === selected)?.id ??
               conversations[conversations.length - 1].id,
-            "replace",
+            "replace",new URLSearchParams(location.search).get("goal")??"",
           );
         }
       } catch (e) {
@@ -323,7 +363,11 @@
         if (!disposed) loading = false;
       }
     })();
+    const timer=setInterval(reloadGoals,15000);
+    document.addEventListener("visibilitychange",reloadGoals);
     return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",reloadGoals);
       disposed = true;
       generation++;
       stream?.close();
@@ -334,7 +378,7 @@
   });
 </script>
 
-<svelte:head><title>Chat · Chat Ollama</title></svelte:head>
+<svelte:head><title>{Object.keys(notices).length ? "● " : ""}Chat · Chat Ollama</title></svelte:head>
 <svelte:window
   onkeydown={(e) => {
     if (e.key === "Escape") {
@@ -345,6 +389,10 @@
 <div class="shell">
   <ChatNavigation
     {conversations}
+    {goals}
+    {notices}
+    ongoal={(id,goal)=>void open(id,"push",goal)}
+    onnewgoal={newGoal}
     {current}
     onselect={(id) => {
       void open(id);
@@ -385,6 +433,10 @@
       </p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if snapshot}
+      {#if snapshot.goals?.length || snapshot.schedules?.length}
+        {#key current}<GoalCard goals={snapshot.goals??[]} schedules={snapshot.schedules??[]} selected={selectedGoal} conversationId={current} refresh={reloadGoals}/>{/key}
+      {/if}
+      {#if snapshot.goalError}<p class="error" role="status">{snapshot.goalError}</p>{/if}
       {#if snapshot.status === "failed" && snapshot.failureCategory === "insufficient_balance"}
         <p class="error" role="status">
           This run failed because the provider refused payment for the request
@@ -418,6 +470,7 @@
             </p>
           </div>{/if}
       </div>
+      {#if snapshot.pending?.length}<Decisions id={current} pending={snapshot.pending}/>{/if}
       {#if snapshot.mcpUncertainty}<div class="notice">
           <strong>An external action has an uncertain outcome.</strong>
           <p>{snapshot.mcpUncertainty}</p>
@@ -443,12 +496,12 @@
             <p class="queue-hint">Steer guides the next step. Stop clears the queue.</p>
           </section>
         {/if}
-        {#if busy}<div class="composer-progress" role="status"><LoaderCircle size={14} class="animate-spin" aria-hidden="true" /><span>{snapshot.status === "cancelling" ? "Stopping…" : "Responding… You can queue another message."}</span></div>{/if}
+        {#if busy && !snapshot.pending?.length}<div class="composer-progress" role="status"><LoaderCircle size={14} class="animate-spin" aria-hidden="true" /><span>{snapshot.status === "cancelling" ? "Stopping…" : "Responding… You can queue another message."}</span></div>{/if}
         <div class="composer" class:working={busy}>
           <label for="message" class="composer-label">Message</label><Textarea
             id="message"
             bind:value={draft}
-            placeholder={busy ? "Queue a message, or steer the response…" : "Message"}
+            placeholder={answering ? "Answer the question…" : busy ? "Queue a message, or steer the response…" : "Message"}
             rows={1}
             aria-keyshortcuts="Meta+Enter Control+Enter"
             onkeydown={(event) => {
@@ -480,7 +533,7 @@
           {/if}<Button
               type="submit"
               class="send-button"
-              aria-label={busy ? "Queue message" : "Send message"}
+              aria-label={answering ? "Send answer" : busy ? "Queue message" : "Send message"}
               title={busy ? "Queue message (⌘/Ctrl+Enter)" : "Send message (⌘/Ctrl+Enter)"}
               disabled={sending || snapshot.status === "cancelling" || !draft.trim() || !!snapshot.mcpUncertainty}
               ><ArrowUp size={20} /></Button

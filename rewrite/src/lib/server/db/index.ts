@@ -1,3 +1,4 @@
+import { goalCatalogue } from "../persistent-goals/catalogue";
 import { DatabaseSync } from "node:sqlite";
 import type { ConversationConfig } from "../../contracts";
 import { migrate } from "./migrations";
@@ -27,6 +28,7 @@ export function openCatalogue(file: string) {
   }
   return {
     list,
+    goals: goalCatalogue(db),
     get(id: string) {
       // Selection reads occur on every public snapshot; avoid scanning the catalogue.
       const row = db

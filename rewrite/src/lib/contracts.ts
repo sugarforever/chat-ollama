@@ -4,7 +4,11 @@ export type RunStatus =
   | "cancelling"
   | "interrupted"
   | "failed";
+import type { Goal, PendingDecision, Schedule } from "./persistent-goals";
 export type PublicEntry = {
+  source?: "heartbeat" | "scheduled";
+  quietCount?: number;
+  checks?: {at:number;tools:string[]}[];
   id: string;
   kind: "user" | "assistant" | "tool";
   content: string;
@@ -22,6 +26,10 @@ export type QueuedMessage = {
   mode: "followUp" | "steer";
 };
 export type ConversationSnapshot = {
+  goals?: Goal[];
+  schedules?: Schedule[];
+  pending?: PendingDecision[];
+  goalError?: string;
   title?: string;
   queue?: QueuedMessage[];
   id: string;

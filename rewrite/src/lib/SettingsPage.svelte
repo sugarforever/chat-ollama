@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GoalSettings from "$lib/components/goals/GoalSettings.svelte";
   import Skills from "$lib/components/Skills.svelte";
   import KnowledgeCollections from "$lib/components/KnowledgeCollections.svelte";
   import SettingsNavigation from "$lib/components/shell/SettingsNavigation.svelte";
@@ -1005,6 +1006,8 @@
           onupload={upload}
           onmutate={mutate}
         />
+      {:else if tab === "goals"}
+        <GoalSettings />
       {:else if tab === "skills"}
         <Skills />
       {:else if tab === "tools"}

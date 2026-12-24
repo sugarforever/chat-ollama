@@ -10,7 +10,9 @@
   $: tools = turn.activity.filter(entry => entry.kind === 'tool');
 </script>
 
-{#if turn.user}
+{#if turn.user?.source}
+  <p class="muted text-xs mb-3">⟳ {turn.user.content}</p>
+{:else if turn.user}
   <article class="entry user"><strong class="role">You</strong><div>{@html render(turn.user.content, validSources)}</div></article>
 {/if}
 {#if tools.length}
@@ -42,6 +44,13 @@
 {:else}
   {#each turn.activity as entry (entry.id)}<article class="entry assistant"><div>{@html render(entry.content, validSources)}</div></article>{/each}
 {/if}
-{#if turn.answer}
+{#if turn.answer?.quietCount}
+  <details class="muted text-sm mb-4">
+    <summary>Checked {turn.answer.quietCount} {turn.answer.quietCount === 1 ? "time" : "times"}, nothing new</summary>
+    {#each turn.answer.checks ?? [] as check}
+      <p>{new Date(check.at).toLocaleString()} · {check.tools.join(", ") || "No tools used"}</p>
+    {/each}
+  </details>
+{:else if turn.answer}
   <article class="entry assistant"><strong class="role">Assistant</strong><div>{@html render(turn.answer.content, validSources)}</div>{#if turn.answer.partial}<span class="muted">Writing…</span>{/if}</article>
 {/if}
